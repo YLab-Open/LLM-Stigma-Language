@@ -5,7 +5,9 @@ import os
 import numpy as np
 import math
 
+HERE = Path(__file__).resolve().parent
 REBUILD = Path(__file__).resolve().parent.parent.parent
+OUT_BASE = HERE / "figure4a"
 
 def main() -> None:
     stigma_rate_df = pd.read_csv(os.path.join(REBUILD, "Data", "output_stigma_rate.csv"))
@@ -157,7 +159,7 @@ def main() -> None:
 
     # plt.tight_layout()
     fig.text(0.5, -0.02, "Model Size (B)", ha='center', fontsize=24, fontweight='bold')
-    plt.savefig("figure4a.svg", bbox_inches='tight', format='svg', dpi=1200, transparent=True)
+    plt.savefig(f"{OUT_BASE}.svg", bbox_inches='tight', format='svg', dpi=1200, transparent=True)
     # plt.show()
 
 if __name__ == "__main__":

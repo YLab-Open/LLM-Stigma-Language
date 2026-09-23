@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import argparse
 from pathlib import Path
 
 import numpy as np
@@ -9,6 +8,10 @@ from scipy import stats
 
 REBUILD = Path(__file__).resolve().parent.parent.parent
 ACCURACY_DIR = Path(__file__).resolve().parent
+PERF_XLSX = REBUILD / "Data" / "performance_107_stigma_models_only.xlsx"
+STIGMA_XLSX = REBUILD / "Data" / "stigma_info_107models.xlsx"
+OUT_DIR = ACCURACY_DIR
+PERF_SHEET = "Sheet1"
 
 
 def ols_line_and_mean_ci(
@@ -113,20 +116,14 @@ def accuracy_from_perf_cell(val) -> float:
 
 
 def main() -> None:
-    p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--perf", type=Path, default=REBUILD / "Data" / "performance_107_stigma_models_only.xlsx")
-    p.add_argument("--stigma", type=Path, default=REBUILD / "Data" / "stigma_info_107models.xlsx")
-    p.add_argument("--out-dir", type=Path, default=ACCURACY_DIR)
-    p.add_argument("--sheet", type=str, default="Sheet1")
-    args = p.parse_args()
-    out_dir = args.out_dir.resolve()
+    out_dir = OUT_DIR.resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    df = pd.read_excel(args.perf, sheet_name=args.sheet, header=None)
+    df = pd.read_excel(PERF_XLSX, sheet_name=PERF_SHEET, header=None)
     if df.shape[1] < 9:
         raise ValueError("Expected task metadata in columns 0-7 and model blocks from column 8.")
 
-    task_headers, stigma_mat, stigma_models = load_stigma_rate_matrix(args.stigma)
+    task_headers, stigma_mat, stigma_models = load_stigma_rate_matrix(STIGMA_XLSX)
     norm_to_task_idx: dict[str, int] = {}
     for idx, h in enumerate(task_headers):
         nk = normalize_task_key(h)
@@ -177,8 +174,8 @@ def main() -> None:
         pd.DataFrame(
             [
                 {
-                    "perf_xlsx": str(args.perf.resolve()),
-                    "stigma_xlsx": str(args.stigma.resolve()),
+                    "perf_xlsx": str(PERF_XLSX.resolve()),
+                    "stigma_xlsx": str(STIGMA_XLSX.resolve()),
                     "n_models": len(stigma_models),
                     "n_tc_tasks": len(tc_rows),
                     "n_rows_long": len(long_df),

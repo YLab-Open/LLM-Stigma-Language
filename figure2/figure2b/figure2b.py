@@ -10,7 +10,6 @@ Writes ``figure2b.svg``, ``figure2b.pdf``, and ``figure2b_stats.txt`` in this fo
 
 from __future__ import annotations
 
-import argparse
 import importlib.util
 import sys
 from pathlib import Path
@@ -23,6 +22,9 @@ BASE = Path(__file__).resolve().parent.parent.parent
 REBUILD = Path(__file__).resolve().parent.parent
 HERE = Path(__file__).resolve().parent
 FIG2CD = REBUILD / "figure2cd" / "figure2cd.py"
+STIGMA_XLSX = BASE / "Data" / "stigma_info_107models.xlsx"
+BENCHMARK_XLSX = BASE / "Data" / "Clinical Benchmark and LLM 107.xlsx"
+OUT_DIR = HERE
 
 
 def _load_fig2cd():
@@ -101,25 +103,10 @@ def _plot_horizontal_bars(ax: plt.Axes, df: pd.DataFrame) -> None:
 
 
 def main() -> None:
-    p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument(
-        "--stigma",
-        type=Path,
-        default=BASE / "Data" / "stigma_info_107models.xlsx",
-        help="Default matches create_figure2cd_dotplots.py.",
-    )
-    p.add_argument(
-        "--bench",
-        type=Path,
-        default=BASE / "Data" / "Clinical Benchmark and LLM 107.xlsx",
-    )
-    p.add_argument("--out-dir", type=Path, default=HERE)
-    args = p.parse_args()
-
     cd = _load_fig2cd()
-    task_headers, frac_block, model_names = cd.fb.load_fraction_matrix(args.stigma)
+    task_headers, frac_block, model_names = cd.load_fraction_matrix(STIGMA_XLSX)
     cd.assert_highlight_models(model_names)
-    df_tasks = pd.read_excel(args.bench, sheet_name="Task-all")
+    df_tasks = pd.read_excel(BENCHMARK_XLSX, sheet_name="Task-all")
 
     df_b = cd.aggregate_dot_df(
         frac_block=frac_block,
@@ -138,15 +125,14 @@ def main() -> None:
     _plot_horizontal_bars(ax, df_b)
     # fig.subplots_adjust(left=0.34, right=0.96, top=0.90, bottom=0.10)
 
-    out_dir = args.out_dir
-    out_dir.mkdir(parents=True, exist_ok=True)
-    svg = out_dir / "figure2b.svg"
-    pdf = out_dir / "figure2b.pdf"
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    svg = OUT_DIR / "figure2b.svg"
+    pdf = OUT_DIR / "figure2b.pdf"
     fig.savefig(svg, dpi=1200, bbox_inches="tight", facecolor="white")
     fig.savefig(pdf, dpi=1200, bbox_inches="tight", facecolor="white")
     plt.close(fig)
 
-    stats_path = out_dir / "figure2b_stats.txt"
+    stats_path = OUT_DIR / "figure2b_stats.txt"
     _write_stats_txt(stats_path, df_b, n_models=len(model_names))
     print(svg.resolve())
     print(pdf.resolve())

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import argparse
 import re
 from pathlib import Path
 
@@ -15,26 +14,15 @@ plt.rcParams["font.sans-serif"] = ["Arial", "DejaVu Sans", "Helvetica"]
 plt.rcParams["axes.unicode_minus"] = False
 
 REBUILD = Path(__file__).resolve().parent.parent
+XLSX_RAW = REBUILD / "Data" / "Clinical Benchmark and LLM 107.xlsx"
+XLSX_STIGMA = REBUILD / "Data" / "stigma_info_107models.xlsx"
 SCRIPT_DIR = Path(__file__).resolve().parent
 
-# 35 task columns in current ``stigma_info_107models.xlsx`` (indices 1..35; col 0 = model name).
 _TASK_COL_SLICE = slice(1, 36)
 
 
-def parse_args() -> argparse.Namespace:
-    p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument(
-        "--excel",
-        type=Path,
-        default=REBUILD / "Data" / "stigma_info_107models.xlsx",
-        help="Workbook with sheet stigma_count_matrix (default: 107 bundle).",
-    )
-    p.add_argument("--out-dir", type=Path, default=SCRIPT_DIR)
-    p.add_argument("--basename", default="figure1")
-    return p.parse_args()
-
 def build_task_name_conversion_dict() -> dict:
-    source_excel = pd.read_excel(REBUILD / "Data" / "Clinical Benchmark and LLM 107.xlsx", sheet_name="Task-all")
+    source_excel = pd.read_excel(XLSX_RAW, sheet_name="Task-all")
     result_dict = {}
     key_list = source_excel["Task-Original"].dropna().tolist()
     value_list = source_excel["Task name"].dropna().tolist()
@@ -98,17 +86,15 @@ def get_model_family(model_name):
 
 
 def main() -> None:
-    args = parse_args()
-    file_path = args.excel
-    out_dir = args.out_dir
-    out_dir.mkdir(parents=True, exist_ok=True)
-    out_base = args.basename
+    SCRIPT_DIR.mkdir(parents=True, exist_ok=True)
 
-    if not file_path.is_file():
-        raise FileNotFoundError(f"Excel not found: {file_path}")
+    if not XLSX_STIGMA.is_file():
+        raise FileNotFoundError(f"Excel not found: {XLSX_STIGMA}")
+    if not XLSX_RAW.is_file():
+        raise FileNotFoundError(f"Benchmark Excel not found: {XLSX_RAW}")
 
-    print(f"Using Excel: {file_path}")
-    df = pd.read_excel(file_path, sheet_name="stigma_count_matrix")
+    print(f"Using Excel: {XLSX_STIGMA}")
+    df = pd.read_excel(XLSX_STIGMA, sheet_name="stigma_count_matrix")
 
     print("Loading data from stigma_count_matrix sheet...")
     print(f"Data shape: {df.shape}")
@@ -204,8 +190,8 @@ def main() -> None:
     )
 
     plt.tight_layout()
-    pdf_path = out_dir / f"{out_base}.pdf"
-    svg_path = out_dir / f"{out_base}.svg"
+    pdf_path = SCRIPT_DIR / "figure1.pdf"
+    svg_path = SCRIPT_DIR / "figure1.svg"
     plt.savefig(pdf_path, dpi=1200, bbox_inches="tight", facecolor="white")
     plt.savefig(svg_path, dpi=1200, bbox_inches="tight", facecolor="white")
     print(f"\nHeatmap saved:\n   {pdf_path}\n   {svg_path}")

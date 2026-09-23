@@ -9,7 +9,7 @@ from matplotlib.patches import Patch
 
 HERE = Path(__file__).resolve().parent
 STIGMA_ROOT = Path(__file__).resolve().parents[5]
-DATA_DIR = STIGMA_ROOT / "Code" / "Alice_code" / "rebuild" / "Data"
+DATA_DIR = HERE.parents[1] / "Data"
 BEFORE_PATH = DATA_DIR / "output_stigma_rate.csv"
 AFTER_PATH = DATA_DIR / "output_stigma_rate_destigmatized.csv"
 OUT_BASE = HERE / "figure5a"

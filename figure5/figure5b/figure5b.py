@@ -10,7 +10,7 @@ from matplotlib.patches import Patch
 
 HERE = Path(__file__).resolve().parent
 STIGMA_ROOT = Path(__file__).resolve().parents[5]
-DATA_DIR = STIGMA_ROOT / "Code" / "Alice_code" / "rebuild" / "Data"
+DATA_DIR = HERE.parents[1] / "Data"
 ACCURACY_DESTIGMATIZED_PATH = DATA_DIR / "CLF_CoT_destigmatized.csv"
 ACCURACY_ORIGINAL_PATH = DATA_DIR / "CLF_CoT.csv"
 F1_DESTIGMATIZED_PATH = DATA_DIR / "EXT_CoT_destigmatized.csv"

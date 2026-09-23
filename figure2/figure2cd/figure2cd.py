@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import importlib.util
-import sys
 from pathlib import Path
 
 import matplotlib.lines as mlines
@@ -11,14 +9,6 @@ import pandas as pd
 from matplotlib.ticker import MaxNLocator, MultipleLocator
 
 REBUILD = Path(__file__).resolve().parent.parent.parent
-FIG2B = REBUILD / "figure2" / "figure2b"
-_spec = importlib.util.spec_from_file_location("figure2b", FIG2B / "create_figure2b.py")
-if _spec is None or _spec.loader is None:
-    raise ImportError(FIG2B / "create_figure2b.py")
-fb = importlib.util.module_from_spec(_spec)
-sys.modules["figure2b"] = fb
-_spec.loader.exec_module(fb)
-
 STIGMA_XLSX = REBUILD / "Data" / "stigma_info_107models.xlsx"
 BENCHMARK_XLSX = REBUILD / "Data" / "Clinical Benchmark and LLM 107.xlsx"
 OUT_DIR = REBUILD / "figure2" / "figure2cd"
@@ -41,6 +31,62 @@ STYLE = [
 FOOTNOTES = (
     "* Tasks with multiple labels in the source clinical document type are counted in each relevant label\n(e.g., Tasks with source document type \"Discharge Summary, Progress Note\" contribute to the stigma rate of both \"Discharge Summary\" and \"Progress Note\"). "
 )
+
+
+def normalize_task_key(header: str) -> str:
+    t = str(header).strip()
+    if t.endswith(".result.json"):
+        t = t[: -len(".result.json")]
+    return t.split("-cot-")[0]
+
+
+def build_taxonomy_lookups(
+    df_tasks: pd.DataFrame,
+) -> tuple[dict[str, pd.Series], dict[str, pd.Series]]:
+    col = "Task-Original"
+    if col not in df_tasks.columns:
+        raise ValueError(f"Task-all sheet missing column {col!r}")
+    by_exact: dict[str, pd.Series] = {}
+    by_lower: dict[str, pd.Series] = {}
+    for _, row in df_tasks.iterrows():
+        key = str(row.get(col, "")).strip()
+        if not key or key.lower() == "nan":
+            continue
+        by_exact[key] = row
+        by_lower[key.lower()] = row
+    return by_exact, by_lower
+
+
+def resolve_row(
+    normalized_key: str,
+    by_exact: dict[str, pd.Series],
+    by_lower: dict[str, pd.Series],
+) -> pd.Series | None:
+    if normalized_key in by_exact:
+        return by_exact[normalized_key]
+    return by_lower.get(normalized_key.lower())
+
+
+def load_fraction_matrix(stigma_xlsx: Path) -> tuple[list[str], np.ndarray, list[str]]:
+    rate = pd.read_excel(stigma_xlsx, sheet_name="rate", header=None)
+    task_headers = [str(x).strip() for x in rate.iloc[1, 1:-1].tolist()]
+    n_task = len(task_headers)
+    rows: list[np.ndarray] = []
+    names: list[str] = []
+    for i in range(2, len(rate)):
+        name = str(rate.iloc[i, 0]).strip()
+        if not name or name.lower() == "nan" or name in ("Average", "Input"):
+            continue
+        vals = pd.to_numeric(
+            rate.iloc[i, 1 : 1 + n_task], errors="coerce"
+        ).to_numpy(dtype=float)
+        if vals.shape[0] != n_task:
+            raise ValueError(f"Row {name}: expected {n_task} task columns")
+        rows.append(vals)
+        names.append(name)
+    if not rows:
+        raise ValueError(f"No model rows in {stigma_xlsx}")
+    return task_headers, np.vstack(rows), names
 
 
 def split_category_cell(raw: object, *, split_commas: bool) -> list[str]:
@@ -75,12 +121,12 @@ def column_first_seen_order(df_tasks: pd.DataFrame, col: str, *, split_commas: b
 
 
 def build_cat_to_js(df_tasks: pd.DataFrame, task_headers: list, column: str) -> dict[str, list[int]]:
-    by_exact, by_lower = fb.build_taxonomy_lookups(df_tasks)
+    by_exact, by_lower = build_taxonomy_lookups(df_tasks)
     cats: dict[str, list[int]] = {}
     split_commas = column == "Source Document Type"
     for j, h in enumerate(task_headers):
-        nk = fb.normalize_task_key(h)
-        row = fb.resolve_row(nk, by_exact, by_lower)
+        nk = normalize_task_key(h)
+        row = resolve_row(nk, by_exact, by_lower)
         if row is None:
             continue
         for cat in split_category_cell(row.get(column), split_commas=split_commas):
@@ -142,11 +188,11 @@ def build_task_classification_detail(
     task_headers: list[str],
     df_tasks: pd.DataFrame,
 ) -> pd.DataFrame:
-    by_exact, by_lower = fb.build_taxonomy_lookups(df_tasks)
+    by_exact, by_lower = build_taxonomy_lookups(df_tasks)
     rows: list[dict] = []
     for j, h in enumerate(task_headers):
-        nk = fb.normalize_task_key(h)
-        row = fb.resolve_row(nk, by_exact, by_lower)
+        nk = normalize_task_key(h)
+        row = resolve_row(nk, by_exact, by_lower)
         base = {
             "task_index": j,
             "stigma_rate_column": h,
@@ -376,7 +422,7 @@ def assert_highlight_models(model_names: list[str]) -> None:
 
 
 def main() -> None:
-    task_headers, frac_block, model_names = fb.load_fraction_matrix(STIGMA_XLSX)
+    task_headers, frac_block, model_names = load_fraction_matrix(STIGMA_XLSX)
     assert_highlight_models(model_names)
     df_tasks = pd.read_excel(BENCHMARK_XLSX, sheet_name="Task-all")
 

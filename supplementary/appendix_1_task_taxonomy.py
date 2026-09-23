@@ -13,7 +13,7 @@ REPO = Path(__file__).resolve().parents[1]
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
-from figure2.figure2b.create_figure2b import (
+from figure2.figure2cd.figure2cd import (
     build_taxonomy_lookups,
     normalize_task_key,
     resolve_row,
