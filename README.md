@@ -1,4 +1,5 @@
 # LLM Stigma Language
+**For the prompts, together with the models’ outputs and LLM reasoning traces of the tasks that are allowed to be open-sourced, please visit [the HuggingFace dataset](https://huggingface.co/datasets/YLab-Open/LLMStigma).**
 
 This repository contains the data and Python plotting scripts used to generate the figures for *Large Language Models Generate Stigmatizing Language During Reasoning Over Real-World Clinical Data*. It reproduces figures from the tabular files in `Data/` and `figure3/figure3a/figure3a.xlsx`; it does not regenerate those source tables from the original model outputs.
 
