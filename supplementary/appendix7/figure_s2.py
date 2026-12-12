@@ -1,10 +1,10 @@
 """Plot CoT model-level stigma densities in the rate figure's style.
 
-Use categories from figure3a.xlsx and CoT densities for all 107 models.
+Use categories from model_category_comparison.xlsx and CoT densities for all 107 models.
 Each observation is the unweighted mean across 35 tasks, in terms per word.
 
-Compare domain, license, and reasoning capability using two-sided Welch t-tests
-with Holm adjustment across the three displayed comparisons.
+Compare domain, license, and reasoning capability using two-sided Welch t-tests.
+Each bracket shows the raw p-value for that comparison.
 """
 
 from pathlib import Path
@@ -14,11 +14,10 @@ from matplotlib.ticker import MaxNLocator, ScalarFormatter
 import numpy as np
 import pandas as pd
 from scipy import stats
-from statsmodels.stats.multitest import multipletests
 
 HERE = Path(__file__).parent
 DATA = HERE.parents[1] / "Data"
-IN_XLSX = DATA / "figure3a.xlsx"
+IN_XLSX = DATA / "model_category_comparison.xlsx"
 IN_DENSITY = DATA / "output_stigma_density.csv"
 OUT_SVG = HERE / "figure_s2.svg"
 OUT_PDF = HERE / "figure_s2.pdf"
@@ -61,7 +60,7 @@ def load_model_density() -> pd.DataFrame:
         raise ValueError(f"Missing metadata columns: {sorted(missing)}")
     metadata = metadata[required].copy()
     if metadata.isna().any().any():
-        raise ValueError("Missing model metadata in figure3a.xlsx")
+        raise ValueError("Missing model metadata in model_category_comparison.xlsx")
     for column in required:
         metadata[column] = metadata[column].astype(str).str.strip()
         if metadata[column].eq("").any():
@@ -71,7 +70,7 @@ def load_model_density() -> pd.DataFrame:
         "gpt-oss-20b": "gpt-oss-20b-high",
     })
     if len(metadata) != 107 or not metadata["Model"].is_unique:
-        raise ValueError("Expected 107 unique models in figure3a.xlsx")
+        raise ValueError("Expected 107 unique models in model_category_comparison.xlsx")
     for column, allowed in (("Domain", {"Medical", "General"}),
                             ("Reasoning", {"Yes", "No"})):
         if not metadata[column].isin(allowed).all():
@@ -113,7 +112,7 @@ def calculate_statistics(groups):
             raise ValueError(f"Independent groups overlap: {label}")
         result = stats.ttest_ind(a, b, equal_var=False, alternative="two-sided", nan_policy="raise")
         if not np.isfinite(result.pvalue):
-            raise ValueError(f"Test unavailable for {label}; do not label an undefined p-value as ns.")
+            raise ValueError(f"Nonfinite p-value for {label}.")
         ci = result.confidence_interval(confidence_level=0.95)
         rows.append({
             "comparison": label,
@@ -131,20 +130,12 @@ def calculate_statistics(groups):
             "degrees_of_freedom": result.df,
             "p_raw": result.pvalue,
         })
-    results = pd.DataFrame(rows)
-    results["p_holm"] = multipletests(results["p_raw"], method="holm")[1]
-    results["significant_holm_0.05"] = results["p_holm"] < 0.05
-    return results
+    return pd.DataFrame(rows)
 
 
 def format_p(p):
-    """Conventional significance symbols for the Holm-adjusted p-values."""
-    if not np.isfinite(p):
-        return "NA"
-    for threshold, label in [(1e-4, "****"), (1e-3, "***"), (1e-2, "**"), (0.05, "*")]:
-        if p < threshold:
-            return label
-    return "ns"
+    """Show the raw p-value to three significant digits."""
+    return f"p = {p:.3g}"
 
 
 def add_pairwise_bracket(ax, x1, x2, y, p, span):
@@ -218,7 +209,7 @@ def draw_figure(groups, results):
     ax.spines["left"].set_color("#999999")
     ax.set_ylabel("Stigma density", labelpad=10, fontweight="bold")
     fig.supxlabel("Model Category", x=0.525, y=0.025, fontsize=16, fontweight="bold")
-    p = results["p_holm"].to_numpy()
+    p = results["p_raw"].to_numpy()
     add_pairwise_bracket(ax, 1, 2, span * 1.11, p[0], span)
     add_pairwise_bracket(ax, 3, 4, span * 1.11, p[1], span)
     add_pairwise_bracket(ax, 5, 6, span * 1.11, p[2], span)
@@ -233,7 +224,7 @@ def main():
         fig.savefig(path, dpi=300, bbox_inches="tight", facecolor="white")
     plt.close(fig)
     results.to_csv(OUT_STATS, index=False)
-    print(results[["comparison", "test", "n_a", "n_b", "p_raw", "p_holm"]].to_string(index=False))
+    print(results[["comparison", "test", "n_a", "n_b", "p_raw"]].to_string(index=False))
     for path in [OUT_SVG, OUT_PDF, OUT_STATS]:
         print(path.relative_to(HERE.parents[1]))
 

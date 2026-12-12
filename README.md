@@ -15,7 +15,7 @@ python3.11 -m venv .venv
 source .venv/bin/activate
 python -m pip install \
   numpy==2.2.6 pandas==2.2.2 matplotlib==3.10.9 Pillow==10.4.0 \
-  scipy==1.14.0 openpyxl==3.1.5 adjustText==1.4.0 statsmodels==0.14.5
+  scipy==1.14.0 openpyxl==3.1.5 adjustText==1.4.0
 ```
 
 On Windows, activate the environment with `.venv\Scripts\activate` and run the install command on one line. Allow a few minutes for installation. For headless execution on Linux, run `export MPLBACKEND=Agg` before plotting.
@@ -69,7 +69,7 @@ All input filenames in this table are relative to `Data/`. The SVG and PDF use t
 | 2A | `stigma_info_107models.xlsx` | `figure2a.svg`, `figure2a.pdf` | `figure2a_stats.txt` |
 | 2B | `stigma_info_107models.xlsx`, `Clinical Benchmark and LLM 107.xlsx` | `figure2b.svg`, `figure2b.pdf` | `figure2b_stats.txt` |
 | 2C–D | `stigma_info_107models.xlsx`, `Clinical Benchmark and LLM 107.xlsx` | `figure2cd.svg`, `figure2cd.pdf` | `figure2cd_lollipop_data.xlsx` |
-| 3A | `figure3a.xlsx` | `figure3a.svg`, `figure3a.pdf` | `figure3a_stats.csv` |
+| 3A | `model_category_comparison.xlsx` | `figure3a.svg`, `figure3a.pdf` | `figure3a_stats.csv` |
 | 3B | `stigma_term_distribution_by_domain.csv` | `figure3b.svg`, `figure3b.pdf` | `figure3b_stats.csv` |
 | 4A | `output_stigma_rate.csv` | `figure4a.svg`, `figure4a.pdf` | `figure4a_stats.csv` |
 | 4B | `stigma_info_107models.xlsx` | `figure4b.svg`, `figure4b.pdf` | `figure4b_stats.txt` |
@@ -77,7 +77,7 @@ All input filenames in this table are relative to `Data/`. The SVG and PDF use t
 | 5A | `output_stigma_rate.csv`, `output_stigma_rate_destigmatized.csv` | `figure5a.svg`, `figure5a.pdf` | `figure5a_stats.csv` |
 | 5B | `CLF_CoT.csv`, `CLF_CoT_destigmatized.csv`, `EXT_CoT.csv`, `EXT_CoT_destigmatized.csv` | `figure5b.svg`, `figure5b.pdf` | `figure5b_stats.csv` |
 | S1 (Appendix 1) | `stigma_info_107models.xlsx`, `Clinical Benchmark and LLM 107.xlsx` | `figure_s1.svg`, `figure_s1.pdf` | `figure_s1_stats.csv` |
-| S2 (Appendix 7) | `figure3a.xlsx`, `output_stigma_density.csv` | `figure_s2.svg`, `figure_s2.pdf` | `figure_s2_stats.csv` |
+| S2 (Appendix 7) | `model_category_comparison.xlsx`, `output_stigma_density.csv` | `figure_s2.svg`, `figure_s2.pdf` | `figure_s2_stats.csv` |
 | S3 (Appendix 8) | `output_stigma_rate.csv` | `figure_s3.svg`, `figure_s3.pdf` | `figure_s3_stats.csv` |
 
 ### Using other data

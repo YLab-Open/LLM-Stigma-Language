@@ -6,7 +6,7 @@ import pandas as pd
 from scipy import stats
 
 BASE = Path(__file__).parent
-IN_XLSX = BASE.parents[1] / "Data" / "figure3a.xlsx"
+IN_XLSX = BASE.parents[1] / "Data" / "model_category_comparison.xlsx"
 OUT_STATS = BASE / "figure3a_stats.csv"
 OUT_SVG = BASE / "figure3a.svg"
 OUT_PDF = BASE / "figure3a.pdf"

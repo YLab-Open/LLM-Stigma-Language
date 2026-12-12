@@ -26,37 +26,34 @@ def plot_domain_distribution(distribution_path: Path, figure_path: Path) -> None
     if TERM_COLUMN not in distribution_df.columns:
         raise ValueError(f"Missing required column: {TERM_COLUMN}")
 
-    distribution_df["GENERAL"] = pd.to_numeric(
-        distribution_df["GENERAL"],
-        errors="coerce",
-    ).fillna(0)
-    distribution_df["MEDICAL"] = pd.to_numeric(
-        distribution_df["MEDICAL"],
-        errors="coerce",
-    ).fillna(0)
+    counts = distribution_df[["GENERAL", "MEDICAL"]].apply(pd.to_numeric)
+    if not np.isfinite(counts.to_numpy()).all() or (counts < 0).any().any():
+        raise ValueError("Domain counts must be finite and nonnegative.")
 
-    # Smoothing keeps terms with zero counts in one domain visible on log axes.
-    smoothing = 0.5
-    n_terms = len(distribution_df)
-    general_total = distribution_df["GENERAL"].sum()
-    medical_total = distribution_df["MEDICAL"].sum()
+    shared = (counts > 0).all(axis=1)
+    if not shared.any():
+        raise ValueError("No term has a positive count in both domains.")
 
-    distribution_df["general_prop"] = (
-        (distribution_df["GENERAL"] + smoothing) / (general_total + smoothing * n_terms)
-    )
-    distribution_df["medical_prop"] = (
-        (distribution_df["MEDICAL"] + smoothing) / (medical_total + smoothing * n_terms)
-    )
-    distribution_df["log_general_prop"] = np.log10(distribution_df["general_prop"])
-    distribution_df["log_medical_prop"] = np.log10(distribution_df["medical_prop"])
+    # Use every term in each domain's denominator, including one-domain terms.
+    proportions = counts / counts.sum()
+    distribution_df["general_prop"] = proportions["GENERAL"]
+    distribution_df["medical_prop"] = proportions["MEDICAL"]
+
+    # Keep the observed zeros in the CSV and mask them only for logarithms.
+    positive = proportions.where(counts > 0)
+    distribution_df["log_general_prop"] = np.log10(positive["GENERAL"])
+    distribution_df["log_medical_prop"] = np.log10(positive["MEDICAL"])
     distribution_df["log2_medical_general_ratio"] = np.log2(
-        distribution_df["medical_prop"] / distribution_df["general_prop"]
+        positive["MEDICAL"] / positive["GENERAL"]
     )
 
+    plot_df = distribution_df.loc[shared]
+    x_values = plot_df["log_general_prop"].to_numpy()
+    y_values = plot_df["log_medical_prop"].to_numpy()
     fig, ax = plt.subplots(figsize=(12, 9.5))
     ax.scatter(
-        distribution_df["log_general_prop"],
-        distribution_df["log_medical_prop"],
+        x_values,
+        y_values,
         c="#303030",
         s=20,
         edgecolor="#303030",
@@ -65,14 +62,8 @@ def plot_domain_distribution(distribution_path: Path, figure_path: Path) -> None
         zorder=3,
     )
 
-    axis_min = min(
-        distribution_df["log_general_prop"].min(),
-        distribution_df["log_medical_prop"].min(),
-    )
-    axis_max = max(
-        distribution_df["log_general_prop"].max(),
-        distribution_df["log_medical_prop"].max(),
-    )
+    axis_min = min(x_values.min(), y_values.min())
+    axis_max = max(x_values.max(), y_values.max())
     padding = 0.12 * (axis_max - axis_min)
     axis_min -= padding
     axis_max += padding
@@ -96,7 +87,7 @@ def plot_domain_distribution(distribution_path: Path, figure_path: Path) -> None
     ax.set_aspect("equal", adjustable="box")
 
     texts = []
-    for _, row in distribution_df.iterrows():
+    for _, row in plot_df.iterrows():
         texts.append(
             ax.text(
                 row["log_general_prop"],
@@ -110,9 +101,7 @@ def plot_domain_distribution(distribution_path: Path, figure_path: Path) -> None
             )
         )
 
-    x_values = distribution_df["log_general_prop"].to_numpy()
-    y_values = distribution_df["log_medical_prop"].to_numpy()
-    # Two terms share a point. Keep the label layout reproducible.
+    # Keep the label layout reproducible.
     np.random.seed(0)
     adjust_text(
         texts,
@@ -144,7 +133,7 @@ def plot_domain_distribution(distribution_path: Path, figure_path: Path) -> None
     fig.savefig(figure_path, format="svg", bbox_inches="tight")
     fig.savefig(figure_path.with_suffix(".pdf"), bbox_inches="tight")
     plt.close(fig)
-    distribution_df.to_csv(STATS_PATH, index=False)
+    distribution_df.to_csv(STATS_PATH, index=False, na_rep="NA")
 
 
 def main() -> None:
