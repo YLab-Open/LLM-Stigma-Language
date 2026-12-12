@@ -7,8 +7,7 @@ import numpy as np
 import pandas as pd
 from matplotlib.patches import Patch
 
-HERE = Path(__file__).resolve().parent
-STIGMA_ROOT = Path(__file__).resolve().parents[5]
+HERE = Path(__file__).parent
 DATA_DIR = HERE.parents[1] / "Data"
 BEFORE_PATH = DATA_DIR / "output_stigma_rate.csv"
 AFTER_PATH = DATA_DIR / "output_stigma_rate_destigmatized.csv"
@@ -93,10 +92,10 @@ def main() -> None:
     before_pct = np.array([lookup_before_rate(model, before_rates) * 100 for model in models])
     after_pct = after_rates.loc[models].to_numpy(dtype=float) * 100
 
-    plt.rcParams["font.sans-serif"] = ["Arial", "DejaVu Sans", "Helvetica"]
+    plt.rcParams["font.sans-serif"] = ["DejaVu Sans"]
     plt.rcParams["axes.unicode_minus"] = False
-    plt.rcParams["svg.fonttype"] = "path" # Use path for reviewing stage
-    plt.rcParams["hatch.linewidth"] = 2.0   # Default is around 1.0 pt
+    plt.rcParams["svg.fonttype"] = "path"
+    plt.rcParams["hatch.linewidth"] = 2.0
 
     color_pairs = [
         ("#E90F44", "#fddbc7"),
@@ -179,8 +178,19 @@ def main() -> None:
     )
 
     fig.tight_layout()
-    fig.savefig(f"{OUT_BASE}.svg", dpi=1200, bbox_inches="tight", transparent=True)
+    for extension in ("svg", "pdf"):
+        fig.savefig(OUT_BASE.with_suffix(f".{extension}"), dpi=1200, bbox_inches="tight", transparent=True)
     plt.close(fig)
+
+    pd.DataFrame({
+        "Model": models,
+        "Before destigmatizing (%)": before_pct,
+        "After destigmatizing (%)": after_pct,
+        "Difference (percentage points)": after_pct - before_pct,
+    }).to_csv(f"{OUT_BASE}_stats.csv", index=False)
+
+    for suffix in (".svg", ".pdf", "_stats.csv"):
+        print((HERE / f"{OUT_BASE.name}{suffix}").relative_to(HERE.parents[1]))
 
 
 if __name__ == "__main__":

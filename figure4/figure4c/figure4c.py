@@ -2,61 +2,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from scipy import stats
 
-REBUILD = Path(__file__).resolve().parent.parent.parent
-ACCURACY_DIR = Path(__file__).resolve().parent
-PERF_XLSX = REBUILD / "Data" / "performance_107_stigma_models_only.xlsx"
-STIGMA_XLSX = REBUILD / "Data" / "stigma_info_107models.xlsx"
-OUT_DIR = ACCURACY_DIR
-PERF_SHEET = "Sheet1"
-
-
-def ols_line_and_mean_ci(
-    x: np.ndarray,
-    y: np.ndarray,
-    *,
-    ngrid: int = 200,
-    alpha: float = 0.05,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, float, float, float, float]:
-    """
-    Returns:
-        x_line, y_hat, y_lo, y_hi, beta0, beta1, r_pearson, s_squared
-    """
-    x = np.asarray(x, dtype=float).ravel()
-    y = np.asarray(y, dtype=float).ravel()
-    m = np.isfinite(x) & np.isfinite(y)
-    x, y = x[m], y[m]
-    n = int(x.size)
-    if n < 3:
-        raise ValueError("Need at least 3 finite points for OLS band.")
-    x_bar = float(np.mean(x))
-    y_bar = float(np.mean(y))
-    Sxx = float(np.sum((x - x_bar) ** 2))
-    if Sxx <= 0:
-        raise ValueError("x has zero variance.")
-    beta1 = float(np.sum((x - x_bar) * (y - y_bar)) / Sxx)
-    beta0 = float(y_bar - beta1 * x_bar)
-    y_fit = beta0 + beta1 * x
-    resid = y - y_fit
-    dof = n - 2
-    sse = float(np.sum(resid**2))
-    s2 = sse / dof if dof > 0 else np.nan
-    s = float(np.sqrt(s2))
-    r_num = np.sum((x - x_bar) * (y - y_bar))
-    r_den = np.sqrt(Sxx * np.sum((y - y_bar) ** 2))
-    r_pearson = float(r_num / r_den) if r_den > 0 else float("nan")
-
-    t_crit = float(stats.t.ppf(1 - alpha / 2, dof))
-    x_line = np.linspace(float(np.min(x)), float(np.max(x)), ngrid)
-    y_hat = beta0 + beta1 * x_line
-    se_mean = s * np.sqrt(1.0 / n + (x_line - x_bar) ** 2 / Sxx)
-    margin = t_crit * se_mean
-    y_lo = y_hat - margin
-    y_hi = y_hat + margin
-    return x_line, y_hat, y_lo, y_hi, beta0, beta1, r_pearson, s2
+HERE = Path(__file__).parent
+DATA = HERE.parents[1] / "Data"
+PERF_XLSX = DATA / "performance_107_stigma_models_only.xlsx"
+STIGMA_XLSX = DATA / "stigma_info_107models.xlsx"
 
 
 def normalize_task_key(header: str) -> str:
@@ -116,10 +69,7 @@ def accuracy_from_perf_cell(val) -> float:
 
 
 def main() -> None:
-    out_dir = OUT_DIR.resolve()
-    out_dir.mkdir(parents=True, exist_ok=True)
-
-    df = pd.read_excel(PERF_XLSX, sheet_name=PERF_SHEET, header=None)
+    df = pd.read_excel(PERF_XLSX, sheet_name="Sheet1", header=None)
     if df.shape[1] < 9:
         raise ValueError("Expected task metadata in columns 0-7 and model blocks from column 8.")
 
@@ -166,62 +116,67 @@ def main() -> None:
         raise ValueError("No stigma column for task(s): " + "; ".join(unmatched))
 
     long_df = pd.DataFrame.from_records(records)
-    csv_path = out_dir / "accuracy_stigma_long.csv"
-    xlsx_path = out_dir / "accuracy_stigma_long.xlsx"
+
+    x = long_df["accuracy"].to_numpy(dtype=float)
+    y = long_df["stigma_pct"].to_numpy(dtype=float)
+    m = np.isfinite(x) & np.isfinite(y)
+    xv, yv = x[m], y[m]
+    # Histogram bins include the left edge, and the final bin also includes 100%.
+    bin_edges = np.arange(0, 101, 10)
+    bin_counts, _ = np.histogram(xv, bins=bin_edges)
+    bin_stigma_sums, _ = np.histogram(xv, bins=bin_edges, weights=yv)
+    bin_midpoints = (bin_edges[:-1] + bin_edges[1:]) / 2
+    occupied = bin_counts > 0
+    bin_means = bin_stigma_sums[occupied] / bin_counts[occupied]
+
+    csv_path = HERE / "accuracy_stigma_long.csv"
+    xlsx_path = HERE / "accuracy_stigma_long.xlsx"
     long_df.to_csv(csv_path, index=False)
     with pd.ExcelWriter(xlsx_path, engine="openpyxl") as w:
         long_df.to_excel(w, sheet_name="long", index=False)
         pd.DataFrame(
             [
                 {
-                    "perf_xlsx": str(PERF_XLSX.resolve()),
-                    "stigma_xlsx": str(STIGMA_XLSX.resolve()),
+                    "perf_xlsx": f"Data/{PERF_XLSX.name}",
+                    "stigma_xlsx": f"Data/{STIGMA_XLSX.name}",
                     "n_models": len(stigma_models),
                     "n_tc_tasks": len(tc_rows),
                     "n_rows_long": len(long_df),
                 }
             ]
         ).to_excel(w, sheet_name="meta", index=False)
+        pd.DataFrame({
+            "accuracy_lower_pct": bin_edges[:-1][occupied],
+            "accuracy_upper_pct": bin_edges[1:][occupied],
+            "accuracy_midpoint_pct": bin_midpoints[occupied],
+            "n_pairs": bin_counts[occupied],
+            "mean_stigma_pct": bin_means,
+        }).to_excel(w, sheet_name="bin_means", index=False)
 
-    try:
-        import matplotlib.pyplot as plt
-        from scipy.stats import pearsonr
+    fig, ax = plt.subplots(figsize=(7, 6))
+    ax.scatter(xv, yv, alpha=0.35, s=12, edgecolors="none", zorder=2)
+    ax.scatter(
+        bin_midpoints[occupied],
+        bin_means,
+        color="#e41a1c",
+        marker="^",
+        s=75,
+        edgecolors="none",
+        zorder=3,
+        label="Mean stigma rate (10% accuracy bins)",
+    )
+    ax.set_xlabel("Model Accuracy (%)", fontsize=16, fontweight="bold")
+    ax.set_ylabel("Stigma Rate (%)", fontsize=16, fontweight="bold")
+    ax.tick_params(axis="both", which="major", labelsize=16)
+    ax.grid(True, alpha=0.3)
+    ax.legend(loc="upper center", frameon=True, fontsize=13)
+    fig.tight_layout()
+    fig.savefig(HERE / "figure4c.svg", dpi=1200)
+    fig.savefig(HERE / "figure4c.pdf")
+    plt.close(fig)
 
-        x = long_df["accuracy"].to_numpy(dtype=float)
-        y = long_df["stigma_pct"].to_numpy(dtype=float)
-        m = np.isfinite(x) & np.isfinite(y)
-        r, p = pearsonr(x[m], y[m]) if m.sum() >= 2 else (float("nan"), float("nan"))
-        p_txt = "p < 0.001" if p < 0.001 else f"p = {p:.4g}"
-
-        xv, yv = x[m], y[m]
-        x_line, y_hat, y_lo, y_hi, _, _, _, _ = ols_line_and_mean_ci(xv, yv)
-
-        fig, ax = plt.subplots(figsize=(7, 6))
-        ax.scatter(xv, yv, alpha=0.35, s=12, edgecolors="none", zorder=2)
-        ax.fill_between(x_line, y_lo, y_hi, color="#e41a1c", alpha=0.22, zorder=1, linewidth=0)
-        ax.plot(x_line, y_hat, color="#e41a1c", linewidth=2.2, zorder=3)
-        ax.set_xlabel("Model Accuracy (%)", fontsize=16, fontweight="bold")
-        ax.set_ylabel("Stigma Rate (%)", fontsize=16, fontweight="bold")
-        ax.tick_params(axis="both", which="major", labelsize=16)
-        ax.grid(True, alpha=0.3)
-        ax.text(
-            0.03,
-            0.97,
-            f"Pearson r = $\\bf{{{r:.3f}}}$\n{p_txt}",
-            transform=ax.transAxes,
-            fontsize=16,
-            va="top",
-            ha="left",
-            bbox=dict(boxstyle="round,pad=0.35", facecolor="white", edgecolor="0.72", alpha=0.95),
-        )
-        fig.tight_layout()
-        fig.savefig(out_dir / "figure4c.svg", dpi=1200)
-        plt.close(fig)
-    except Exception as e:
-        print("Skipping plot:", e)
-
-    print(f"Wrote {csv_path}")
-    print(f"Wrote {xlsx_path}")
+    for path in (HERE / "figure4c.svg", HERE / "figure4c.pdf", csv_path, xlsx_path):
+        print(path.relative_to(HERE.parents[1]))
     print(f"Rows: {len(long_df)} (= {len(stigma_models)} models × {len(tc_rows)} tasks)")
 
 

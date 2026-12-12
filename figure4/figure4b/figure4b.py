@@ -1,7 +1,4 @@
-"""Figure 4: input vs output stigma rate (task-level + model–task pairs).
-
-Reads `stigma_info_107models.xlsx` in this same folder. Replace that file to rerun.
-"""
+"""Figure 4B. Input and output stigma rates for model–task pairs and task means."""
 
 from __future__ import annotations
 
@@ -12,14 +9,12 @@ import numpy as np
 import pandas as pd
 from scipy.stats import pearsonr
 
-REBUILD = Path(__file__).resolve().parent.parent.parent
-HERE = Path(__file__).resolve().parent
-EXCEL_PATH = REBUILD / "Data" / "stigma_info_107models.xlsx"
+HERE = Path(__file__).parent
+EXCEL_PATH = HERE.parents[1] / "Data" / "stigma_info_107models.xlsx"
 OUT_BASE = HERE / "figure4b"
 SHEET_RATE = "rate"
 X_LIM = 16.0
-Y_LIM_A = 16.0
-Y_LIM_B = 35.0
+Y_LIM = 35.0
 
 
 def load_rate_from_excel(path: Path) -> tuple[np.ndarray, np.ndarray, int, int]:
@@ -107,19 +102,6 @@ def plot_panel(
     ax.grid(True, linestyle="-", linewidth=0.45, alpha=0.28)
     ax.set_axisbelow(True)
 
-    r, p = _pearson(x, y)
-    p_txt = "p < 0.001" if p < 0.001 else f"p = {p:.3g}"
-    ax.text(
-        0.97,
-        0.97,
-        f"Pearson r = $\\bf{{{r:.3f}}}$\n{p_txt}",
-        transform=ax.transAxes,
-        fontsize=16,
-        va="top",
-        ha="right",
-        bbox=dict(boxstyle="round,pad=0.35", facecolor="white", edgecolor="0.72", alpha=0.96),
-    )
-
 
 def main() -> None:
     path = EXCEL_PATH
@@ -129,26 +111,15 @@ def main() -> None:
     input_pct, out_pct, n_models, n_tasks = load_rate_from_excel(path)
     mean_out = np.nanmean(out_pct, axis=0)
 
-    r_a, _ = _pearson(input_pct, mean_out)
+    task_r, task_p = _pearson(input_pct, mean_out)
     x_b = np.tile(input_pct, n_models)
     y_b = out_pct.reshape(-1)
     r_b, _ = _pearson(x_b, y_b)
 
-    plt.rcParams["font.sans-serif"] = ["Arial", "DejaVu Sans", "Helvetica"]
+    plt.rcParams["font.sans-serif"] = ["DejaVu Sans"]
     plt.rcParams["axes.unicode_minus"] = False
 
-    # fig, (ax_a, ax_b) = plt.subplots(1, 2, figsize=(13.2, 6.2))
     fig, ax_b = plt.subplots(1, 1, figsize=(6.8, 6.2))
-
-    # plot_panel(
-    #     ax_a,
-    #     input_pct,
-    #     mean_out,
-    #     f"A) Task-level average ({n_tasks} tasks)",
-    #     "Reasoning Traces Stigma Rate (%)\n(average across models)",
-    #     X_LIM,
-    #     Y_LIM_A,
-    # )
 
     n_pair = n_models * n_tasks
     plot_panel(
@@ -158,7 +129,30 @@ def main() -> None:
         f"B) All model-task combinations ({n_pair:,} pairs)",
         "Reasoning Traces Stigma Rate (%)",
         X_LIM,
-        Y_LIM_B,
+        Y_LIM,
+    )
+
+    ax_b.scatter(
+        input_pct,
+        mean_out,
+        s=50,
+        marker="^",
+        color="black",
+        linewidths=0,
+        zorder=4,
+        clip_on=False,
+        label="Task mean",
+    )
+    ax_b.legend(loc="upper left", fontsize=16)
+    ax_b.text(
+        0.97,
+        0.97,
+        f"Task-level Pearson r = $\\bf{{{task_r:.3f}}}$\np = {task_p:.3g}",
+        transform=ax_b.transAxes,
+        fontsize=16,
+        va="top",
+        ha="right",
+        bbox=dict(boxstyle="round,pad=0.35", facecolor="white", edgecolor="0.72", alpha=0.96),
     )
 
     fig.tight_layout()
@@ -169,15 +163,19 @@ def main() -> None:
     lt, eq, gt = _diag_split(x_b, y_b)
     n_v = int(np.sum(np.isfinite(x_b) & np.isfinite(y_b)))
     stats = [
-        f"excel={path}",
+        f"excel=Data/{path.name}",
         f"models_n={n_models} tasks_n={n_tasks} pairs_n={n_pair}",
-        f"task_level_r={r_a:.6f}",
+        f"task_level_r={task_r:.6f}",
+        f"task_level_p={task_p:.6g}",
         f"pair_level_r={r_b:.6f}",
         f"pair_below_diagonal={lt} ({lt/n_v*100:.4f}%)",
         f"pair_on_diagonal={eq} ({eq/n_v*100:.4f}%)",
         f"pair_above_diagonal={gt} ({gt/n_v*100:.4f}%)",
     ]
     Path(f"{OUT_BASE}_stats.txt").write_text("\n".join(stats) + "\n", encoding="utf-8")
+
+    for suffix in (".svg", ".pdf", "_stats.txt"):
+        print((HERE / f"{OUT_BASE.name}{suffix}").relative_to(HERE.parents[1]))
 
 
 if __name__ == "__main__":

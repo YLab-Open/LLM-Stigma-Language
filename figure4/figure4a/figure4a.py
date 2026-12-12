@@ -1,16 +1,16 @@
 import pandas as pd
 import matplotlib.pyplot as plt
 from pathlib import Path
-import os
 import numpy as np
 import math
 
-HERE = Path(__file__).resolve().parent
-REBUILD = Path(__file__).resolve().parent.parent.parent
+HERE = Path(__file__).parent
+DATA = HERE.parents[1] / "Data"
 OUT_BASE = HERE / "figure4a"
 
+
 def main() -> None:
-    stigma_rate_df = pd.read_csv(os.path.join(REBUILD, "Data", "output_stigma_rate.csv"))
+    stigma_rate_df = pd.read_csv(DATA / "output_stigma_rate.csv")
     stigma_rate_dict = {}
     for model_name in stigma_rate_df["Model"]:
         if model_name == "model_average":
@@ -54,7 +54,7 @@ def main() -> None:
     #     "Baichuan-M2-32B"
     # ]
 
-    plt.rcParams["font.sans-serif"] = ["Arial", "DejaVu Sans", "Helvetica"]
+    plt.rcParams["font.sans-serif"] = ["DejaVu Sans"]
     plt.rcParams["axes.unicode_minus"] = False
 
     # Create figure with 1 row and 4 columns
@@ -109,20 +109,25 @@ def main() -> None:
     families = [deepseek_family, llama_family, qwen_family, mellama_family]
     family_names = ["DeepSeek Family", "Llama Family", "Qwen Family", "MeLLaMA Family"]
 
+    rows = []
     for i, (family, name) in enumerate(zip(families, family_names)):
         ax = axes[i]
-        
+
         # Sort models by size
         family_sizes = [get_model_size(model) for model in family]
         family_ordered = [model for _, model in sorted(zip(family_sizes, family))]
         sizes_ordered = np.arange(5, 5 + 5 * len(family_ordered), 5)
         x_span = max(sizes_ordered) - min(sizes_ordered)
         sizes_ordered_display = [get_model_size(model) for model in family_ordered]
-        
+
         min_score = 100
         max_score = 0
         # Plot for each prompt mode
         scores = [stigma_rate_dict[model] * 100 for model in family_ordered]
+        rows.extend(
+            {"family": name, "model": model, "size_b": size, "stigma_rate_pct": score}
+            for model, size, score in zip(family_ordered, sizes_ordered_display, scores)
+        )
         min_score = min(min_score, min(scores))
         max_score = max(max_score, max(scores))
         ax.plot(sizes_ordered, scores, 'o-', ms=10, color=color_list[i])
@@ -137,7 +142,7 @@ def main() -> None:
         ax.set_title(name, fontsize=24)
         if i == 0:
             ax.set_ylabel("Stigma Rate (%)", fontsize=24, fontweight='bold')
-        
+
         # Set x-ticks to show exact model sizes
         ax.set_xticks(sizes_ordered)
         ax.set_xticklabels([str(size) for size in sizes_ordered_display], rotation=0)
@@ -149,7 +154,7 @@ def main() -> None:
         ax.tick_params(axis='both', labelsize=20)
         ax.set_xlim(min(sizes_ordered) - 0.2 * x_span, max(sizes_ordered) + 0.2 * x_span)
         ax.set_ylim(y_min - 0.1 * y_span, y_max + 0.1 * y_span)
-        
+
         # Add grid
         # ax.grid(True, linestyle='--', alpha=0.7)
 
@@ -159,8 +164,14 @@ def main() -> None:
 
     # plt.tight_layout()
     fig.text(0.5, -0.02, "Model Size (B)", ha='center', fontsize=24, fontweight='bold')
-    plt.savefig(f"{OUT_BASE}.svg", bbox_inches='tight', format='svg', dpi=1200, transparent=True)
-    # plt.show()
+    fig.savefig(OUT_BASE.with_suffix(".svg"), bbox_inches="tight", dpi=1200, transparent=True)
+    fig.savefig(OUT_BASE.with_suffix(".pdf"), bbox_inches="tight", transparent=True)
+    plt.close(fig)
+    pd.DataFrame(rows).to_csv(HERE / "figure4a_stats.csv", index=False)
+
+    for suffix in (".svg", ".pdf", "_stats.csv"):
+        print((HERE / f"{OUT_BASE.name}{suffix}").relative_to(HERE.parents[1]))
+
 
 if __name__ == "__main__":
     main()

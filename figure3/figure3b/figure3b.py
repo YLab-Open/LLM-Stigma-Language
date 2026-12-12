@@ -1,28 +1,24 @@
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 
-SCRIPT_DIR = Path(__file__).resolve().parent
-REBUILD_DIR = SCRIPT_DIR.parent.parent
-DATA_DIR = REBUILD_DIR / "Data"
+SCRIPT_DIR = Path(__file__).parent
+DATA_DIR = SCRIPT_DIR.parents[1] / "Data"
 
 DISTRIBUTION_PATH = DATA_DIR / "stigma_term_distribution_by_domain.csv"
-FIGURE_PATH = REBUILD_DIR / "figure3" / "figure3b" / "figure3b.svg"
+FIGURE_PATH = SCRIPT_DIR / "figure3b.svg"
+STATS_PATH = SCRIPT_DIR / "figure3b_stats.csv"
 
 TERM_COLUMN = "Stigma Term"
 
 
 def plot_domain_distribution(distribution_path: Path, figure_path: Path) -> None:
-    os.environ.setdefault("MPLCONFIGDIR", "/tmp/matplotlib")
-
     import matplotlib.pyplot as plt
     from adjustText import adjust_text
-    from matplotlib.colors import LinearSegmentedColormap, TwoSlopeNorm
 
     plt.rcParams["svg.fonttype"] = "none"
 
@@ -57,21 +53,11 @@ def plot_domain_distribution(distribution_path: Path, figure_path: Path) -> None
         distribution_df["medical_prop"] / distribution_df["general_prop"]
     )
 
-    max_abs_ratio = max(distribution_df["log2_medical_general_ratio"].abs().max(), 1)
-    # color_norm = TwoSlopeNorm(vmin=-max_abs_ratio, vcenter=0, vmax=max_abs_ratio)
-    # red_gray_green = LinearSegmentedColormap.from_list(
-    #     "red_gray_green",
-    #     ["#b2182b", "#eeeeee", "#1a9850"],
-    # )
-
     fig, ax = plt.subplots(figsize=(12, 9.5))
     ax.scatter(
         distribution_df["log_general_prop"],
         distribution_df["log_medical_prop"],
         c="#303030",
-        # c=distribution_df["log2_medical_general_ratio"],
-        # cmap=red_gray_green,
-        # norm=color_norm,
         s=20,
         edgecolor="#303030",
         linewidth=0.5,
@@ -106,12 +92,8 @@ def plot_domain_distribution(distribution_path: Path, figure_path: Path) -> None
     ax.tick_params(axis="both", which="major", labelsize=12)
     ax.set_xlabel("Stigma Term Ratio of General Models (Log Scale)", fontsize=14, fontweight='bold')
     ax.set_ylabel("Stigma Term Ratio of Medical Models (Log Scale)", fontsize=14, fontweight='bold')
-    # ax.set_title("Stigma Term Distribution by Model Domain", fontsize=14, pad=14)
     ax.grid(True, color="#d9d9d9", linewidth=0.7, alpha=0.7, zorder=0)
     ax.set_aspect("equal", adjustable="box")
-
-    # colorbar = fig.colorbar(ax.collections[0], ax=ax, shrink=0.78, pad=0.02)
-    # colorbar.set_label("Log Proportion (Medical / General)", fontsize=14, fontweight='bold')
 
     texts = []
     for _, row in distribution_df.iterrows():
@@ -130,6 +112,8 @@ def plot_domain_distribution(distribution_path: Path, figure_path: Path) -> None
 
     x_values = distribution_df["log_general_prop"].to_numpy()
     y_values = distribution_df["log_medical_prop"].to_numpy()
+    # Two terms share a point. Keep the label layout reproducible.
+    np.random.seed(0)
     adjust_text(
         texts,
         x=x_values,
@@ -156,15 +140,17 @@ def plot_domain_distribution(distribution_path: Path, figure_path: Path) -> None
         },
     )
 
-    figure_path.parent.mkdir(parents=True, exist_ok=True)
     fig.tight_layout()
     fig.savefig(figure_path, format="svg", bbox_inches="tight")
+    fig.savefig(figure_path.with_suffix(".pdf"), bbox_inches="tight")
     plt.close(fig)
+    distribution_df.to_csv(STATS_PATH, index=False)
 
 
 def main() -> None:
     plot_domain_distribution(DISTRIBUTION_PATH, FIGURE_PATH)
-    print(f"Wrote {FIGURE_PATH}")
+    for path in (FIGURE_PATH, FIGURE_PATH.with_suffix(".pdf"), STATS_PATH):
+        print(path.relative_to(SCRIPT_DIR.parents[1]))
 
 
 if __name__ == "__main__":

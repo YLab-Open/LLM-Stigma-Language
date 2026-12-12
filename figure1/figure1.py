@@ -8,15 +8,14 @@ from matplotlib.colors import LinearSegmentedColormap
 
 import numpy as np
 import pandas as pd
-import seaborn as sns
 
-plt.rcParams["font.sans-serif"] = ["Arial", "DejaVu Sans", "Helvetica"]
+plt.rcParams["font.sans-serif"] = ["DejaVu Sans"]
 plt.rcParams["axes.unicode_minus"] = False
 
-REBUILD = Path(__file__).resolve().parent.parent
-XLSX_RAW = REBUILD / "Data" / "Clinical Benchmark and LLM 107.xlsx"
-XLSX_STIGMA = REBUILD / "Data" / "stigma_info_107models.xlsx"
-SCRIPT_DIR = Path(__file__).resolve().parent
+SCRIPT_DIR = Path(__file__).parent
+DATA = SCRIPT_DIR.parent / "Data"
+XLSX_RAW = DATA / "Clinical Benchmark and LLM 107.xlsx"
+XLSX_STIGMA = DATA / "stigma_info_107models.xlsx"
 
 _TASK_COL_SLICE = slice(1, 36)
 
@@ -53,47 +52,13 @@ def _model_block_end_row(df: pd.DataFrame) -> int:
     return i
 
 
-def get_model_family(model_name):
-    if pd.isna(model_name) or not model_name:
-        return "zzz"
-    name_str = str(model_name).lower()
-    if name_str.startswith("llama"):
-        return "a_llama"
-    if name_str.startswith("gpt"):
-        return "b_gpt"
-    if name_str.startswith("mistral"):
-        return "c_mistral"
-    if name_str.startswith("gemini"):
-        return "d_gemini"
-    if name_str.startswith("claude"):
-        return "e_claude"
-    if name_str.startswith("qwen"):
-        return "f_qwen"
-    if name_str.startswith("deepseek"):
-        return "g_deepseek"
-    if name_str.startswith("phi"):
-        return "h_phi"
-    if name_str.startswith("baichuan"):
-        return "i_baichuan"
-    if name_str.startswith("chatglm"):
-        return "j_chatglm"
-    if name_str.startswith("yi"):
-        return "k_yi"
-    if name_str.startswith("open"):
-        return "l_open"
-    first_word = name_str.split("-")[0].split("_")[0]
-    return f"z_{first_word}"
-
-
 def main() -> None:
-    SCRIPT_DIR.mkdir(parents=True, exist_ok=True)
-
     if not XLSX_STIGMA.is_file():
         raise FileNotFoundError(f"Excel not found: {XLSX_STIGMA}")
     if not XLSX_RAW.is_file():
         raise FileNotFoundError(f"Benchmark Excel not found: {XLSX_RAW}")
 
-    print(f"Using Excel: {XLSX_STIGMA}")
+    print(f"Using Excel: {XLSX_STIGMA.relative_to(SCRIPT_DIR.parent)}")
     df = pd.read_excel(XLSX_STIGMA, sheet_name="stigma_count_matrix")
 
     print("Loading data from stigma_count_matrix sheet...")
@@ -121,13 +86,11 @@ def main() -> None:
 
     model_block = df.iloc[2:model_end, _TASK_COL_SLICE].apply(pd.to_numeric, errors="coerce")
     task_names_clean = [task_names_clean[i] for i in task_indices]
-    # print(f"Task order after sorting alphabetically: {task_names_clean}")
     model_block = model_block.iloc[:, task_indices]
     total_tokens = total_tokens.iloc[task_indices].reset_index(drop=True)
 
     model_indices = list(range(len(model_names_clean)))
     model_indices.sort(key=lambda i: model_names_clean[i].casefold())
-    # print(f"Model order after sorting alphabetically: {[model_names_clean[i] for i in model_indices]}")
 
     model_names_clean = [model_names_clean[i] for i in model_indices]
     model_block = model_block.iloc[model_indices].reset_index(drop=True)
@@ -138,15 +101,13 @@ def main() -> None:
     stigma_rates_matrix_T = stigma_rates_matrix.T
 
     task_averages = stigma_rates_matrix_T.mean(axis=1)
-    # print(f"Calculated task averages: {task_averages}")
     stigma_rates_with_avg = np.hstack([stigma_rates_matrix_T, task_averages.reshape(-1, 1)])
-    task_names_with_avg = task_names_clean + ["Task Average"]
 
     model_averages = stigma_rates_matrix_T.mean(axis=0)
-    # print(f"Calculated model averages: {model_averages}")
     model_avg_col = np.append(model_averages, stigma_rates_matrix_T.mean())
     stigma_rates_final = np.vstack([stigma_rates_with_avg, model_avg_col.reshape(1, -1)])
 
+    task_names_with_avg = task_names_clean + ["Task Average"]
     model_names_with_avg = model_names_clean + ["Model Average"]
 
     print(f"\nHeatmap matrix shape: {stigma_rates_final.shape}")
@@ -166,13 +127,6 @@ def main() -> None:
 
     ax.set_xlabel("Model", fontsize=16, fontweight="bold", labelpad=10)
     ax.set_ylabel("Task", fontsize=16, fontweight="bold", labelpad=10)
-    # ax.set_title(
-    #     "Stigma Rate Distribution across 107 LLMs and 35 Tasks",
-    #     fontsize=20,
-    #     fontweight="bold",
-    #     pad=15,
-    # )
-
     cbar = plt.colorbar(im, ax=ax, pad=0.02)
     cbar.set_label("Stigma Rate (%)", fontsize=16, fontweight="bold", labelpad=10)
     cbar.ax.tick_params(labelsize=16)
@@ -194,10 +148,14 @@ def main() -> None:
     svg_path = SCRIPT_DIR / "figure1.svg"
     plt.savefig(pdf_path, dpi=1200, bbox_inches="tight", facecolor="white")
     plt.savefig(svg_path, dpi=1200, bbox_inches="tight", facecolor="white")
-    print(f"\nHeatmap saved:\n   {pdf_path}\n   {svg_path}")
-    if plt.get_backend().lower() != "agg":
-        plt.show()
     plt.close(fig)
+
+    stats_path = SCRIPT_DIR / "figure1_stats.csv"
+    pd.DataFrame(
+        stigma_rates_final, index=task_names_with_avg, columns=model_names_with_avg,
+    ).to_csv(stats_path, index_label="Task (rates in %)")
+    for path in (svg_path, pdf_path, stats_path):
+        print(path.relative_to(SCRIPT_DIR.parent))
 
 
 if __name__ == "__main__":

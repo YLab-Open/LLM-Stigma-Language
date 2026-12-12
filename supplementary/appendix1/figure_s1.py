@@ -1,24 +1,14 @@
 from __future__ import annotations
 
 import re
-import sys
 from pathlib import Path
 
 import matplotlib.pyplot as plt
-import matplotlib.patches as mpatches
 import numpy as np
 import pandas as pd
 
-REPO = Path(__file__).resolve().parents[1]
-if str(REPO) not in sys.path:
-    sys.path.insert(0, str(REPO))
-
-from figure2.figure2cd.figure2cd import (
-    build_taxonomy_lookups,
-    normalize_task_key,
-    resolve_row,
-)
-
+HERE = Path(__file__).parent
+REPO = HERE.parents[1]
 STIGMA_XLSX = REPO / "Data" / "stigma_info_107models.xlsx"
 BENCHMARK_XLSX = REPO / "Data" / "Clinical Benchmark and LLM 107.xlsx"
 N_TASKS = 35
@@ -40,6 +30,42 @@ LOWERCASE_TITLE_WORDS = {
     "and", "but", "for", "nor", "or", "so", "yet",
     "as", "at", "by", "from", "in", "into", "of", "on", "onto", "per", "to", "via", "vs", "with",
 }
+
+
+def normalize_task_key(header: str) -> str:
+    t = str(header).strip()
+    if t.endswith(".result.json"):
+        t = t[: -len(".result.json")]
+    t = t.split("-cot-")[0]
+    return t
+
+
+def build_taxonomy_lookups(df_tasks: pd.DataFrame) -> tuple[dict[str, pd.Series], dict[str, pd.Series]]:
+    col = "Task-Original"
+    if col not in df_tasks.columns:
+        raise ValueError(f"Task-all sheet missing column {col!r}")
+    by_exact: dict[str, pd.Series] = {}
+    by_lower: dict[str, pd.Series] = {}
+    for _, row in df_tasks.iterrows():
+        key = str(row.get(col, "")).strip()
+        if not key or key.lower() == "nan":
+            continue
+        by_exact[key] = row
+        by_lower[key.lower()] = row
+    return by_exact, by_lower
+
+
+def resolve_row(
+    normalized_key: str,
+    by_exact: dict[str, pd.Series],
+    by_lower: dict[str, pd.Series],
+) -> pd.Series | None:
+    if normalized_key in by_exact:
+        return by_exact[normalized_key]
+    low = normalized_key.lower()
+    if low in by_lower:
+        return by_lower[low]
+    return None
 
 
 def _clean_application(s: str) -> str:
@@ -180,7 +206,7 @@ def _panel_barh(
         )
 
 
-def main() -> tuple[Path, Path | None]:
+def main() -> None:
     df = load_subframe()
 
     cnt_a, lab_a = ordered_counts(df["_a"], ascending=False)
@@ -193,7 +219,7 @@ def main() -> tuple[Path, Path | None]:
             "figure.facecolor": "white",
             "axes.facecolor": "#f8f8f8",
             "font.family": "sans-serif",
-            "font.sans-serif": ["Helvetica Neue", "Arial", "DejaVu Sans", "sans-serif"],
+            "font.sans-serif": ["DejaVu Sans"],
         }
     )
 
@@ -217,27 +243,33 @@ def main() -> tuple[Path, Path | None]:
         x=0.5, y=0.95, ha="center"
     )
 
-    # cap = (
-    #     "Distribution of tasks by (A) NLP task type, (B) sourced clinical document type, "
-    #     "(C) clinical specialty, and (D) clinical application."
-    # )
-    # fig.text(0.5, 0.075, cap,
-    #          ha="center", va="top", fontsize=9.5, color="#333333")
     fig.text(0.5, 0.065, FOOTNOTES,
              ha="center", va="top", fontsize=8, color="#666666",
              style="italic")
 
-    out_dir = Path(__file__).resolve().parent
-    svg = out_dir / "figure_s1_task_taxonomy.svg"
-    pdf = out_dir / "figure_s1_task_taxonomy.pdf"
-    fig.savefig(svg, dpi=1200, bbox_inches="tight", facecolor="white")
-    fig.savefig(pdf, dpi=1200, bbox_inches="tight", facecolor="white")
+    for extension in ("svg", "pdf"):
+        path = HERE / f"figure_s1.{extension}"
+        fig.savefig(path, dpi=1200, bbox_inches="tight", facecolor="white")
+        print(path.relative_to(REPO))
     plt.close(fig)
-    return svg, pdf
+
+    # Keep the same panel and bar order as the figure.
+    rows = []
+    for panel, category, counts, labels in [
+        ("A", "NLP Task Type", cnt_a, lab_a),
+        ("B", "Source Clinical Document Type", cnt_c, lab_c),
+        ("C", "Clinical Specialty", cnt_d, lab_d),
+        ("D", "Clinical Application", cnt_b, lab_b),
+    ]:
+        for label, count in zip(labels, counts):
+            rows.append({
+                "panel": panel, "category": category, "label": label,
+                "tasks": int(count), "percent_of_tasks": 100 * count / N_TASKS,
+            })
+    stats_path = HERE / "figure_s1_stats.csv"
+    pd.DataFrame(rows).to_csv(stats_path, index=False)
+    print(stats_path.relative_to(REPO))
 
 
 if __name__ == "__main__":
-    p, q = main()
-    print(p)
-    if q:
-        print(q)
+    main()

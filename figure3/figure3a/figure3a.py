@@ -5,8 +5,9 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-BASE = Path(__file__).resolve().parent
-IN_XLSX = BASE / "figure3a.xlsx"
+BASE = Path(__file__).parent
+IN_XLSX = BASE.parents[1] / "Data" / "figure3a.xlsx"
+OUT_STATS = BASE / "figure3a_stats.csv"
 OUT_SVG = BASE / "figure3a.svg"
 OUT_PDF = BASE / "figure3a.pdf"
 
@@ -23,7 +24,7 @@ def welch_p(a: np.ndarray, b: np.ndarray) -> float:
 
 def stars(p: float) -> str:
     if np.isnan(p):
-        return "ns"
+        return "NA"
     if p < 1e-4:
         return "****"
     if p < 1e-3:
@@ -42,7 +43,7 @@ def add_pairwise_bracket(ax, x1, x2, y, p):
 
 
 def main():
-    plt.rcParams["font.sans-serif"] = ["Arial", "DejaVu Sans", "Helvetica"]
+    plt.rcParams["font.sans-serif"] = ["DejaVu Sans"]
     plt.rcParams["axes.unicode_minus"] = False
     plt.rcParams["font.size"] = 16
     plt.rcParams["axes.labelsize"] = 16
@@ -109,7 +110,9 @@ def main():
 
     ax.set_xlabel("Model Category", fontweight="bold")
     ax.set_ylabel("Stigma Rate (%)", fontweight="bold")
-    # ax.set_title("Stigma rates by model category", fontweight="bold", pad=10)
+    for center, title in [(1.5, "Domain"), (3.5, "License"), (5.5, "Reasoning capability")]:
+        ax.text(center, 1.035, title, transform=ax.get_xaxis_transform(),
+                ha="center", va="bottom", fontsize=13, fontweight="bold")
     ax.grid(True, axis="y", linestyle="-", linewidth=0.6, alpha=0.3)
     ax.set_axisbelow(True)
     ax.spines["top"].set_visible(False)
@@ -137,10 +140,23 @@ def main():
     plt.savefig(OUT_PDF, bbox_inches="tight", facecolor="white")
     plt.close(fig)
 
-    print(str(OUT_SVG))
-    print(str(OUT_PDF))
+    rows = []
+    for comparison, a, b, p in [
+        ("Medical vs General", medical, general, p_mg),
+        ("Open-Source vs Proprietary", open_src, prop, p_op),
+        ("Reasoning vs Non-Reasoning", reasoning, nonreason, p_rn),
+    ]:
+        rows.append({
+            "comparison": comparison,
+            "n_a": len(a), "n_b": len(b),
+            "mean_a_pct": a.mean(), "mean_b_pct": b.mean(),
+            "median_a_pct": np.median(a), "median_b_pct": np.median(b),
+            "welch_p_two_sided": p, "annotation": stars(p),
+        })
+    pd.DataFrame(rows).to_csv(OUT_STATS, index=False)
+    for path in (OUT_SVG, OUT_PDF, OUT_STATS):
+        print(path.relative_to(BASE.parents[1]))
 
 
 if __name__ == "__main__":
     main()
-

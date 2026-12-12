@@ -1,14 +1,12 @@
-import shutil
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 
-BASE = Path(__file__).resolve().parent
-REBUILD = BASE.parent.parent
-XLSX = REBUILD / "Data" / "stigma_info_107models.xlsx"
-BUNDLE_107 = REBUILD / "figure2a"
+BASE = Path(__file__).parent
+ROOT = BASE.parent.parent
+XLSX = ROOT / "Data" / "stigma_info_107models.xlsx"
 
 _SKIP_MODELS = frozenset({"average", "model_average", "model_all"})
 
@@ -45,7 +43,7 @@ def main():
     rng_max = float(np.max(all_vals)) if len(all_vals) else float("nan")
 
     lines = []
-    lines.append(f"source_xlsx={XLSX.resolve()}")
+    lines.append(f"source_xlsx={XLSX.relative_to(ROOT)}")
     lines.append(f"models_n={n_models}")
     lines.append(f"total_pairs={total_pairs}")
     lines.append(f"nonzero_pairs={nonzero_n}")
@@ -61,14 +59,13 @@ def main():
 
     out_txt.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
-    plt.rcParams["font.sans-serif"] = ["Arial", "DejaVu Sans", "Helvetica"]
+    plt.rcParams["font.sans-serif"] = ["DejaVu Sans"]
     plt.rcParams["axes.unicode_minus"] = False
 
     bins = np.arange(0, 14.5, 0.5)
     fig, ax = plt.subplots(figsize=(12, 6))
     counts, edges = np.histogram(nonzero, bins=bins)
     left = edges[:-1]
-    # left = np.array([x + 0.25 for x in left])  # Shift the bars to the right by 0.25 to avoid overlap with zero bar
     widths = np.diff(edges)
     bin_midpoints = left + widths / 2.0
     cmap = plt.get_cmap("Reds")
@@ -88,7 +85,7 @@ def main():
     ax.axvline(mean_nz, color="#0E6A8E", linestyle=":", linewidth=1.5, label=f"Mean: {mean_nz:.2f}%")
     ax.axvline(median_nz, color="#531393", linestyle="--", linewidth=1.5, label=f"Median: {median_nz:.2f}%")
     ax.set_xlabel("Stigma Rate (%)", fontsize=16, fontweight="bold")
-    ax.set_ylabel("Number of Non-Zero Model-Task Pairs", fontsize=16, fontweight="bold")
+    ax.set_ylabel("Number of Model-Task Pairs", fontsize=16, fontweight="bold")
     # Enlarge x and y axis ticks and labels
     ax.tick_params(axis="x", labelsize=16)
     ax.tick_params(axis="y", labelsize=16)
@@ -119,9 +116,9 @@ def main():
     plt.savefig(out_pdf, dpi=1200, bbox_inches="tight", facecolor="white")
     plt.close(fig)
 
-    print(str(out_txt))
-    print(str(out_svg))
-    print(str(out_pdf))
+    print(out_txt.relative_to(ROOT))
+    print(out_svg.relative_to(ROOT))
+    print(out_pdf.relative_to(ROOT))
 
 
 if __name__ == "__main__":

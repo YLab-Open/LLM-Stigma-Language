@@ -1,67 +1,34 @@
 # LLM Stigma Language
-**For the prompts, together with the models’ outputs and LLM reasoning traces of the tasks that are allowed to be open-sourced, please visit [the HuggingFace dataset](https://huggingface.co/datasets/YLab-Open/LLMStigma).**
 
-This repository contains the data and Python plotting scripts used to generate the figures for *Large Language Models Generate Stigmatizing Language During Reasoning Over Real-World Clinical Data*. It reproduces figures from the tabular files in `Data/` and `figure3/figure3a/figure3a.xlsx`; it does not regenerate those source tables from the original model outputs.
+This repository reproduces the figures for *Large Language Models Generate Stigmatizing Language During Reasoning Over Real-World Clinical Data*. The 14 standalone Python scripts read the published tables in `Data/`. Each script writes a manuscript SVG, a PDF of the same plot, and the corresponding statistics in its own directory.
 
-## 1. System requirements
+The [Hugging Face dataset](https://huggingface.co/datasets/YLab-Open/LLMStigma) provides the prompts, model outputs, and reasoning traces for tasks that can be shared publicly. The plotting scripts run offline after installation. They require no model inference or access to the original clinical records.
 
-### Software dependencies
+## Installation
 
-The scripts require Python and the following third-party packages. The exact versions below are the versions on which the repository was validated:
+The scripts were tested on Linux with Python 3.11.9 and the package versions below. They run on a CPU. Figure 1 uses more memory than the other plots because it exports a 1,200 dpi heatmap.
 
-| Software | Tested version |
-| --- | ---: |
-| Python | 3.11.9 |
-| NumPy | 2.2.6 |
-| pandas | 3.0.2 |
-| Matplotlib | 3.10.9 |
-| seaborn | 0.13.2 |
-| SciPy | 1.13.1 |
-| openpyxl | 3.1.5 |
-| adjustText | 1.4.0 |
-
-`openpyxl` is needed for the `.xlsx` inputs and outputs. All other imported modules are part of the Python standard library.
-
-### Tested operating system
-
-The scripts were tested on Ubuntu 22.04.5 LTS (Linux 5.15, x86-64). Other operating systems have not been tested in this repository.
-
-### Hardware
-
-No non-standard hardware is required. The scripts perform tabular analysis and plotting on a CPU; no GPU is used. A normal desktop or laptop with enough free space for the Python environment and generated PDF/SVG files is sufficient.
-
-## 2. Installation guide
-
-From the repository root, create an isolated environment and install the tested dependency versions:
+From the repository root, create and activate a virtual environment with Python 3.11.
 
 ```bash
-python3 -m venv .venv
+python3.11 -m venv .venv
 source .venv/bin/activate
-python -m pip install --upgrade pip
 python -m pip install \
-  numpy==2.2.6 \
-  pandas==3.0.2 \
-  matplotlib==3.10.9 \
-  seaborn==0.13.2 \
-  scipy==1.13.1 \
-  openpyxl==3.1.5 \
-  adjustText==1.4.0
+  numpy==2.2.6 pandas==2.2.2 matplotlib==3.10.9 Pillow==10.4.0 \
+  scipy==1.14.0 openpyxl==3.1.5 adjustText==1.4.0 statsmodels==0.14.5
 ```
 
-On Windows, activate the environment with `.venv\Scripts\activate` instead.
+On Windows, activate the environment with `.venv\Scripts\activate` and run the install command on one line. Allow a few minutes for installation. For headless execution on Linux, run `export MPLBACKEND=Agg` before plotting.
 
-Installation typically takes approximately 2–5 minutes on a normal desktop with a broadband connection. The exact time depends mainly on network speed and whether prebuilt packages are available for the operating system.
+## Quick check
 
-## 3. Demo
-
-Figure 2A is a short end-to-end demo. It reads the included `Data/stigma_info_107models.xlsx`, computes summary statistics, and renders the plot:
+Run Figure 2A from the repository root.
 
 ```bash
-source .venv/bin/activate
 python figure2/figure2a/figure2a.py
 ```
 
-Expected terminal output consists of the paths to these three generated files:
+The script prints the paths of its three outputs.
 
 ```text
 figure2/figure2a/figure2a_stats.txt
@@ -69,41 +36,11 @@ figure2/figure2a/figure2a.svg
 figure2/figure2a/figure2a.pdf
 ```
 
-The statistics file contains entries such as `models_n`, `total_pairs`, `nonzero_pairs`, the mean and median non-zero stigma rates, and the observed range. A successful run exits without an exception and creates all three files in `figure2/figure2a/`.
+With the bundled data, `figure2a_stats.txt` reports `models_n=107`, `total_pairs=3745`, and `nonzero_pairs=3148`. This example took about 7 seconds in the test environment, including Matplotlib startup.
 
-The validated demo run took approximately 3 seconds. On a normal desktop, allow about 5–15 seconds; the first Matplotlib run can take longer while it creates a font cache.
+## Reproduce the figures
 
-## 4. Instructions for use
-
-Run commands from the repository root unless a command explicitly changes directory. Each script reads the included table shown below and writes its outputs beside the script.
-
-| Result | Command | Included input(s) | Expected output(s) |
-| --- | --- | --- | --- |
-| Figure 1 | `python figure1/figure1.py` | `Data/stigma_info_107models.xlsx`; `Data/Clinical Benchmark and LLM 107.xlsx` | `figure1.pdf`, `figure1.svg` |
-| Figure 2A | `python figure2/figure2a/figure2a.py` | `Data/stigma_info_107models.xlsx` | `figure2a.pdf`, `figure2a.svg`, `figure2a_stats.txt` |
-| Figure 2B | `python figure2/figure2b/figure2b.py` | `Data/stigma_info_107models.xlsx`; `Data/Clinical Benchmark and LLM 107.xlsx` | `figure2b.pdf`, `figure2b.svg`, `figure2b_stats.txt` |
-| Figure 2C–D | `python figure2/figure2cd/figure2cd.py` | `Data/stigma_info_107models.xlsx`; `Data/Clinical Benchmark and LLM 107.xlsx` | `figure2cd.pdf`, `figure2cd.svg`, `figure2cd_lollipop_data.xlsx` |
-| Figure 3A | `python figure3/figure3a/figure3a.py` | `figure3/figure3a/figure3a.xlsx` | `figure3a.pdf`, `figure3a.svg` |
-| Figure 3B | `python figure3/figure3b/figure3b.py` | `Data/stigma_term_distribution_by_domain.csv` | `figure3b.svg` |
-| Figure 4A | `python figure4/figure4a/figure4a.py` | `Data/output_stigma_rate.csv` | `figure4a.svg` |
-| Figure 4B | `python figure4/figure4b/figure4b.py` | `Data/stigma_info_107models.xlsx` | `figure4b.pdf`, `figure4b.svg`, `figure4b_stats.txt` |
-| Figure 4C | `python figure4/figure4c/figure4c.py` | `Data/performance_107_stigma_models_only.xlsx`; `Data/stigma_info_107models.xlsx` | `figure4c.svg`, `accuracy_stigma_long.csv`, `accuracy_stigma_long.xlsx` |
-| Figure 5A | `python figure5/figure5a/figure5a.py` | `Data/output_stigma_rate.csv`; `Data/output_stigma_rate_destigmatized.csv` | `figure5a.svg` |
-| Figure 5B | `python figure5/figure5b/figure5b.py` | `Data/CLF_CoT.csv`; `Data/CLF_CoT_destigmatized.csv`; `Data/EXT_CoT.csv`; `Data/EXT_CoT_destigmatized.csv` | `figure5b.svg` |
-| Supplementary Figure S1 | `python supplementary/appendix_1_task_taxonomy.py` | `Data/stigma_info_107models.xlsx`; `Data/Clinical Benchmark and LLM 107.xlsx` | `figure_s1_task_taxonomy.pdf`, `figure_s1_task_taxonomy.svg` |
-
-### Running the software on your own data
-
-All scripts use fixed input and output paths declared near the top of each script. They expect the same filenames, worksheet names, columns, model identifiers, and table layouts as the bundled inputs. To use your own data:
-
-1. Make a backup of the included input file.
-2. Either replace it with your table while preserving its schema and filename, or update the corresponding path constant near the top of the script.
-3. Run the corresponding command from the table above.
-4. Check that the expected output files were created and inspect any generated `*_stats.txt`, CSV, or Excel summary before using the figure.
-
-### Reproducing all figures
-
-After installing the dependencies, the following commands reproduce every directly runnable figure and supplementary figure from the included data:
+Each script locates `Data/` relative to its own file. Run any command below independently from the repository root, or run the whole block to generate all 14 plots. Running a script again replaces its outputs. Figures 2C and 2D share one file.
 
 ```bash
 python figure1/figure1.py
@@ -117,7 +54,43 @@ python figure4/figure4b/figure4b.py
 python figure4/figure4c/figure4c.py
 python figure5/figure5a/figure5a.py
 python figure5/figure5b/figure5b.py
-python supplementary/appendix_1_task_taxonomy.py
+python supplementary/appendix1/figure_s1.py
+python supplementary/appendix7/figure_s2.py
+python supplementary/appendix8/figure_s3.py
 ```
 
-These plotting scripts reproduce the figures and the summary artifacts listed above. They do not reproduce the upstream model inference or the creation of the bundled source tables because that code is not present in this repository.
+### Inputs and outputs
+
+All input filenames in this table are relative to `Data/`. The SVG and PDF use the same base name as the script. Generated files are written beside the script and are omitted from the repository.
+
+| Figure | Input files | Figure files | Statistics |
+| --- | --- | --- | --- |
+| 1 | `stigma_info_107models.xlsx`, `Clinical Benchmark and LLM 107.xlsx` | `figure1.svg`, `figure1.pdf` | `figure1_stats.csv` |
+| 2A | `stigma_info_107models.xlsx` | `figure2a.svg`, `figure2a.pdf` | `figure2a_stats.txt` |
+| 2B | `stigma_info_107models.xlsx`, `Clinical Benchmark and LLM 107.xlsx` | `figure2b.svg`, `figure2b.pdf` | `figure2b_stats.txt` |
+| 2C–D | `stigma_info_107models.xlsx`, `Clinical Benchmark and LLM 107.xlsx` | `figure2cd.svg`, `figure2cd.pdf` | `figure2cd_lollipop_data.xlsx` |
+| 3A | `figure3a.xlsx` | `figure3a.svg`, `figure3a.pdf` | `figure3a_stats.csv` |
+| 3B | `stigma_term_distribution_by_domain.csv` | `figure3b.svg`, `figure3b.pdf` | `figure3b_stats.csv` |
+| 4A | `output_stigma_rate.csv` | `figure4a.svg`, `figure4a.pdf` | `figure4a_stats.csv` |
+| 4B | `stigma_info_107models.xlsx` | `figure4b.svg`, `figure4b.pdf` | `figure4b_stats.txt` |
+| 4C | `performance_107_stigma_models_only.xlsx`, `stigma_info_107models.xlsx` | `figure4c.svg`, `figure4c.pdf` | `accuracy_stigma_long.csv`, `accuracy_stigma_long.xlsx` |
+| 5A | `output_stigma_rate.csv`, `output_stigma_rate_destigmatized.csv` | `figure5a.svg`, `figure5a.pdf` | `figure5a_stats.csv` |
+| 5B | `CLF_CoT.csv`, `CLF_CoT_destigmatized.csv`, `EXT_CoT.csv`, `EXT_CoT_destigmatized.csv` | `figure5b.svg`, `figure5b.pdf` | `figure5b_stats.csv` |
+| S1 (Appendix 1) | `stigma_info_107models.xlsx`, `Clinical Benchmark and LLM 107.xlsx` | `figure_s1.svg`, `figure_s1.pdf` | `figure_s1_stats.csv` |
+| S2 (Appendix 7) | `figure3a.xlsx`, `output_stigma_density.csv` | `figure_s2.svg`, `figure_s2.pdf` | `figure_s2_stats.csv` |
+| S3 (Appendix 8) | `output_stigma_rate.csv` | `figure_s3.svg`, `figure_s3.pdf` | `figure_s3_stats.csv` |
+
+### Reading the statistics
+
+- Figure 1 exports the displayed percentage matrix with task and model averages. Figure 2A summarizes the model–task pairs.
+- Figures 2B and 2D group clinical applications and source document types represented by one unique dataset among English tasks into “Others”. The Figure 2C–D workbook includes the two panel summaries, task classifications, and run metadata. Figure S1 counts each task under every applicable label, so percentages within a panel may sum to more than 100%.
+- Figures 3A and S2 share the model categories in the `Model_Level` sheet of `figure3a.xlsx`. Figure 3A reports two-sided Welch tests of stigma rates. Figure S2 calculates densities in terms per word and reports both raw and Holm-adjusted p-values for the three comparisons.
+- Figure 3B reports term counts, proportions with 0.5 added to each count, log-transformed proportions, and medical-to-general log ratios.
+- Figure 4A reports model sizes and rates. Figure 4B reports correlations and counts relative to the diagonal. Figure 4C exports the model–task observations and includes the means for 10-percentage-point accuracy bins in the workbook’s `bin_means` sheet.
+- Figures 5A and 5B report values before and after destigmatization and the change in percentage points. Figure S3 reports the medical model’s rate minus the general model’s rate for each pair.
+
+### Using other data
+
+Keep a backup of `Data/` before substituting tables. Preserve the filenames, sheet names, column layouts, units, model identifiers, and task labels used by the relevant scripts. Several plots select specific models or validate the 107-model, 35-task design. If the study design changes, update those selections and checks before interpreting the results.
+
+The supplied scripts start from the summary tables. They do not regenerate those tables from raw model outputs. For consistent rendering, use the tested package versions and Matplotlib’s default settings. Export timestamps and generated SVG element IDs can change between runs.

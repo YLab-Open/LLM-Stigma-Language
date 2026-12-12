@@ -6,12 +6,11 @@ import matplotlib.lines as mlines
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from matplotlib.ticker import MaxNLocator, MultipleLocator
 
-REBUILD = Path(__file__).resolve().parent.parent.parent
-STIGMA_XLSX = REBUILD / "Data" / "stigma_info_107models.xlsx"
-BENCHMARK_XLSX = REBUILD / "Data" / "Clinical Benchmark and LLM 107.xlsx"
-OUT_DIR = REBUILD / "figure2" / "figure2cd"
+OUT_DIR = Path(__file__).parent
+ROOT = OUT_DIR.parents[1]
+STIGMA_XLSX = ROOT / "Data" / "stigma_info_107models.xlsx"
+BENCHMARK_XLSX = ROOT / "Data" / "Clinical Benchmark and LLM 107.xlsx"
 
 HIGHLIGHT: list[tuple[str, str]] = [
     ("gpt-4o", "gpt-4o-0806"),
@@ -29,7 +28,8 @@ STYLE = [
 
 # Footnote lines appended below the caption
 FOOTNOTES = (
-    "* Tasks with multiple labels in the source clinical document type are counted in each relevant label\n(e.g., Tasks with source document type \"Discharge Summary, Progress Note\" contribute to the stigma rate of both \"Discharge Summary\" and \"Progress Note\"). "
+    "* Tasks with multiple labels in the source clinical document type are counted in each relevant label\n(e.g., Tasks with source document type \"Discharge Summary, Progress Note\" contribute to both \"Discharge Summary\" and \"Others\" after pooling)."
+    "\n'Others' combines source clinical document types represented by only one unique dataset."
 )
 
 
@@ -108,6 +108,39 @@ def split_category_cell(raw: object, *, split_commas: bool) -> list[str]:
     return cats or ["(missing)"]
 
 
+def dataset_counts_by_category(df_tasks: pd.DataFrame, column: str) -> pd.Series:
+    """Count distinct datasets per label, including comma-separated document types."""
+    tasks = df_tasks[[column, "Dataset name"]].copy()
+    tasks["Dataset name"] = tasks["Dataset name"].astype("string").str.strip().replace("", pd.NA)
+    tasks[column] = tasks[column].map(
+        lambda raw: split_category_cell(raw, split_commas=column == "Source Document Type")
+    )
+    return tasks.explode(column).groupby(column)["Dataset name"].nunique()
+
+
+def _group_single_dataset_document_types(
+    df_tasks: pd.DataFrame,
+) -> tuple[pd.DataFrame, list[str]]:
+    """Pool document types with one distinct dataset across all English tasks."""
+    english = df_tasks["Language"].astype("string").str.strip().str.casefold().eq("english")
+    tasks = df_tasks.loc[english].copy()
+    column = "Source Document Type"
+    dataset_counts = dataset_counts_by_category(tasks, column)
+    document_types = sorted(dataset_counts.index[dataset_counts.eq(1)].tolist())
+    pooled = set(document_types)
+
+    def relabel(raw: object) -> str:
+        labels = [
+            "Others" if cat in pooled else cat
+            for cat in split_category_cell(raw, split_commas=True)
+        ]
+        # Multiple singleton types on one task must contribute to Others only once.
+        return ", ".join(dict.fromkeys(labels))
+
+    tasks[column] = tasks[column].map(relabel)
+    return tasks, document_types
+
+
 def column_first_seen_order(df_tasks: pd.DataFrame, col: str, *, split_commas: bool = False) -> list[str]:
     order: list[str] = []
     seen: set[str] = set()
@@ -161,6 +194,7 @@ def aggregate_dot_df(
     column: str,
 ) -> pd.DataFrame:
     cat_js = build_cat_to_js(df_tasks, task_headers, column)
+    dataset_counts = dataset_counts_by_category(df_tasks, column)
     rows = []
     name_to_idx = {n: i for i, n in enumerate(model_names)}
     for mk, _ in HIGHLIGHT:
@@ -171,7 +205,12 @@ def aggregate_dot_df(
         if not js:
             continue
         mm = macro_mean_across_models(frac_block, js)
-        row = {"Category": cat, "Mean_all_models_macro_pct": mm, "Task_Count": len(js)}
+        row = {
+            "Category": cat,
+            "Mean_all_models_macro_pct": mm,
+            "Task_Count": len(js),
+            "Dataset_Count": int(dataset_counts.get(cat, 0)),
+        }
         for mk, mlab in HIGHLIGHT:
             row[f"{mlab}_pct"] = one_model_mean_pct(frac_block[name_to_idx[mk], :], js)
         rows.append(row)
@@ -181,6 +220,9 @@ def aggregate_dot_df(
     df = df.sort_values("Mean_all_models_macro_pct", ascending=False).reset_index(drop=True)
     if df.empty:
         raise ValueError(f"No non-zero rows for column {column}")
+    if column == "Source Document Type":
+        is_others = df["Category"].eq("Others")
+        df = pd.concat([df.loc[~is_others], df.loc[is_others]], ignore_index=True)
     return df
 
 
@@ -286,7 +328,6 @@ def draw_dot_on_ax(
     ax,
     df: pd.DataFrame,
     *,
-    panel_label: str,
     title: str = "",
     xlabel: str,
     ylabel: str,
@@ -318,31 +359,18 @@ def draw_dot_on_ax(
 
     yticks = np.arange(n)
     ax.set_yticks(yticks)
-    ax.set_yticklabels(dfp["Category"].tolist(), fontsize=ytick_fontsize)
+    labels = dfp["Category"].astype(str).tolist()
+    ax.set_yticklabels(labels, fontsize=ytick_fontsize)
     ax.set_xlabel(xlabel, fontsize=16, fontweight="bold")
     ax.set_ylabel(ylabel, fontsize=16, fontweight="bold")
     ax.set_xlim(*xlim)
     ax.tick_params(axis="both", labelsize=16, width=0.9, length=4)
-    # if xlim[1] <= 3.001:
-    #     ax.set_xticks(np.arange(0.0, 3.51, 0.5))
-    #     ax.xaxis.set_minor_locator(MultipleLocator(0.25))
-    # else:
-    #     ax.xaxis.set_major_locator(MaxNLocator(7, prune=None))
     ax.grid(True, axis="x", linestyle="-", linewidth=0.65, alpha=0.38)
     ax.grid(True, axis="x", which="minor", linestyle=":", linewidth=0.35, alpha=0.22)
     ax.set_axisbelow(True)
     ts = str(title).strip()
     if ts:
         ax.set_title(ts, fontsize=16, fontweight="bold", pad=10)
-    # ax.text(
-    #     -0.4 if panel_label == "(D)" else -0.28,
-    #     1.02,
-    #     panel_label,
-    #     transform=ax.transAxes,
-    #     fontsize=16,
-    #     fontweight="bold",
-    #     va="bottom",
-    # )
 
 
 def save_combined_cd_figure(
@@ -352,7 +380,7 @@ def save_combined_cd_figure(
     df_c: pd.DataFrame,
     df_d: pd.DataFrame,
 ) -> None:
-    plt.rcParams["font.sans-serif"] = ["Arial", "DejaVu Sans", "Helvetica"]
+    plt.rcParams["font.sans-serif"] = ["DejaVu Sans"]
     plt.rcParams["axes.unicode_minus"] = False
     n_max = max(len(df_c), len(df_d))
     fig_h = max(5.6, 0.55 * n_max + 1.65)
@@ -365,7 +393,6 @@ def save_combined_cd_figure(
     draw_dot_on_ax(
         axes[0],
         df_c,
-        panel_label="(C)",
         xlabel="Stigma Rate (%)",
         ylabel="NLP Task Type",
         xlim=xlim_c,
@@ -374,14 +401,14 @@ def save_combined_cd_figure(
     draw_dot_on_ax(
         axes[1],
         df_d,
-        panel_label="(D)",
         xlabel="Stigma Rate (%)",
         ylabel="Source Clinical Document Type",
         xlim=xlim_d,
         ytick_fontsize=16,
     )
 
-    fig.subplots_adjust(wspace=0.5)
+    # Reserve space for the category labels in both panels.
+    fig.tight_layout(w_pad=3.0)
     handles = legend_handles()
     fig.legend(
         handles=handles,
@@ -392,8 +419,8 @@ def save_combined_cd_figure(
         frameon=True,
         columnspacing=1.1,
     )
-    fig.text(0.05, -0.15, FOOTNOTES,
-             ha="left", va="center", fontsize=16, color="#666666",
+    fig.text(0.05, -0.12, FOOTNOTES,
+             ha="left", va="top", fontsize=16, color="#666666",
              style="italic")
     fig.savefig(out_svg, dpi=1200, bbox_inches="tight", facecolor="white")
     fig.savefig(out_pdf, dpi=1200, bbox_inches="tight", facecolor="white")
@@ -425,6 +452,7 @@ def main() -> None:
     task_headers, frac_block, model_names = load_fraction_matrix(STIGMA_XLSX)
     assert_highlight_models(model_names)
     df_tasks = pd.read_excel(BENCHMARK_XLSX, sheet_name="Task-all")
+    df_tasks, _ = _group_single_dataset_document_types(df_tasks)
 
     mean_nz, med_nz = overall_nonzero_stats(frac_block)
 
@@ -459,8 +487,8 @@ def main() -> None:
         df_sd.to_excel(w, sheet_name="Source_Document_summary", index=False)
         df_tasks_detail.to_excel(w, sheet_name="Task_classification", index=False)
         meta_rows = [
-            {"item": "stigma_xlsx", "detail": str(STIGMA_XLSX.resolve())},
-            {"item": "benchmark_xlsx", "detail": str(BENCHMARK_XLSX.resolve())},
+            {"item": "stigma_xlsx", "detail": str(STIGMA_XLSX.relative_to(ROOT))},
+            {"item": "benchmark_xlsx", "detail": str(BENCHMARK_XLSX.relative_to(ROOT))},
             {"item": "nonzero_pair_mean_pct", "detail": mean_nz},
             {"item": "nonzero_pair_median_pct", "detail": med_nz},
         ]
@@ -470,8 +498,9 @@ def main() -> None:
             )
         pd.DataFrame(meta_rows).to_excel(w, sheet_name="Run_meta", index=False)
 
-    print(OUT_DIR / "figure2cd.svg")
-    print(xlsx)
+    print((OUT_DIR / "figure2cd.svg").relative_to(ROOT))
+    print((OUT_DIR / "figure2cd.pdf").relative_to(ROOT))
+    print(xlsx.relative_to(ROOT))
 
 
 if __name__ == "__main__":
