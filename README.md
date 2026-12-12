@@ -1,6 +1,6 @@
 # LLM Stigma Language
 
-This repository reproduces the figures for *Large Language Models Generate Stigmatizing Language During Reasoning Over Real-World Clinical Data*. The 14 standalone Python scripts read the published tables in `Data/`. Each script writes a manuscript SVG, a PDF of the same plot, and the corresponding statistics in its own directory.
+This repository reproduces the figures for [Large Language Models Generate Stigmatizing Language During Reasoning Over Real-World Clinical Data](https://www.medrxiv.org/content/10.64898/2026.08.12.26360210v1). The 14 standalone Python scripts read the published tables in `Data/`. Each script writes a manuscript SVG, a PDF of the same plot, and the corresponding statistics in its own directory.
 
 The [Hugging Face dataset](https://huggingface.co/datasets/YLab-Open/LLMStigma) provides the prompts, model outputs, and reasoning traces for tasks that can be shared publicly. The plotting scripts run offline after installation. They require no model inference or access to the original clinical records.
 
@@ -79,15 +79,6 @@ All input filenames in this table are relative to `Data/`. The SVG and PDF use t
 | S1 (Appendix 1) | `stigma_info_107models.xlsx`, `Clinical Benchmark and LLM 107.xlsx` | `figure_s1.svg`, `figure_s1.pdf` | `figure_s1_stats.csv` |
 | S2 (Appendix 7) | `figure3a.xlsx`, `output_stigma_density.csv` | `figure_s2.svg`, `figure_s2.pdf` | `figure_s2_stats.csv` |
 | S3 (Appendix 8) | `output_stigma_rate.csv` | `figure_s3.svg`, `figure_s3.pdf` | `figure_s3_stats.csv` |
-
-### Reading the statistics
-
-- Figure 1 exports the displayed percentage matrix with task and model averages. Figure 2A summarizes the model–task pairs.
-- Figures 2B and 2D group clinical applications and source document types represented by one unique dataset among English tasks into “Others”. The Figure 2C–D workbook includes the two panel summaries, task classifications, and run metadata. Figure S1 counts each task under every applicable label, so percentages within a panel may sum to more than 100%.
-- Figures 3A and S2 share the model categories in the `Model_Level` sheet of `figure3a.xlsx`. Figure 3A reports two-sided Welch tests of stigma rates. Figure S2 calculates densities in terms per word and reports both raw and Holm-adjusted p-values for the three comparisons.
-- Figure 3B reports term counts, proportions with 0.5 added to each count, log-transformed proportions, and medical-to-general log ratios.
-- Figure 4A reports model sizes and rates. Figure 4B reports correlations and counts relative to the diagonal. Figure 4C exports the model–task observations and includes the means for 10-percentage-point accuracy bins in the workbook’s `bin_means` sheet.
-- Figures 5A and 5B report values before and after destigmatization and the change in percentage points. Figure S3 reports the medical model’s rate minus the general model’s rate for each pair.
 
 ### Using other data
 
