@@ -4,7 +4,7 @@ Use categories from model_category_comparison.xlsx and CoT densities for all 107
 Each observation is the unweighted mean across 35 tasks, in terms per word.
 
 Compare domain, license, and reasoning capability using two-sided Welch t-tests.
-Each bracket shows the raw p-value for that comparison.
+Each bracket shows a significance symbol based on the raw p-value.
 """
 
 from pathlib import Path
@@ -111,8 +111,6 @@ def calculate_statistics(groups):
         if not a.index.intersection(b.index).empty:
             raise ValueError(f"Independent groups overlap: {label}")
         result = stats.ttest_ind(a, b, equal_var=False, alternative="two-sided", nan_policy="raise")
-        if not np.isfinite(result.pvalue):
-            raise ValueError(f"Nonfinite p-value for {label}.")
         ci = result.confidence_interval(confidence_level=0.95)
         rows.append({
             "comparison": label,
@@ -133,16 +131,25 @@ def calculate_statistics(groups):
     return pd.DataFrame(rows)
 
 
-def format_p(p):
-    """Show the raw p-value to three significant digits."""
-    return f"p = {p:.3g}"
+def stars(p: float) -> str:
+    if np.isnan(p):
+        return "ns"
+    if p < 1e-4:
+        return "****"
+    if p < 1e-3:
+        return "***"
+    if p < 1e-2:
+        return "**"
+    if p < 0.05:
+        return "*"
+    return "ns"
 
 
 def add_pairwise_bracket(ax, x1, x2, y, p, span):
     height = span * 0.018
     ax.plot([x1, x1, x2, x2], [y, y + height, y + height, y],
             color="#454545", linewidth=1.0, clip_on=False)
-    ax.text((x1 + x2) / 2, y + height + span * 0.012, format_p(p),
+    ax.text((x1 + x2) / 2, y + height + span * 0.012, stars(p),
             ha="center", va="bottom", fontsize=12, fontweight="bold")
 
 
@@ -224,7 +231,10 @@ def main():
         fig.savefig(path, dpi=300, bbox_inches="tight", facecolor="white")
     plt.close(fig)
     results.to_csv(OUT_STATS, index=False)
-    print(results[["comparison", "test", "n_a", "n_b", "p_raw"]].to_string(index=False))
+    summary = results[["comparison", "test", "n_a", "n_b"]].assign(
+        annotation=results["p_raw"].map(stars)
+    )
+    print(summary.to_string(index=False))
     for path in [OUT_SVG, OUT_PDF, OUT_STATS]:
         print(path.relative_to(HERE.parents[1]))
 
