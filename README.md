@@ -80,15 +80,6 @@ All input filenames in this table are relative to `Data/`. The SVG and PDF use t
 | S2 (Appendix 7) | `model_category_comparison.xlsx`, `output_stigma_density.csv` | `figure_s2.svg`, `figure_s2.pdf` | `figure_s2_stats.csv` |
 | S3 (Appendix 8) | `output_stigma_rate.csv` | `figure_s3.svg`, `figure_s3.pdf` | `figure_s3_stats.csv` |
 
-### Figure 5 confidence intervals
-
-Each Figure 5 script reads one CSV from `Data/`. Each cell in the plotted columns contains `estimate [lower limit, upper limit]`. The scripts use the supplied 95% confidence intervals directly. No resampling or separate calculation step is needed.
-
-- **Figure 5A** reads `stigma_rate_95_CI.csv` and plots the before and after stigma rates as percentages, with an interval for each bar.
-- **Figure 5B** reads `performance_95_CI.csv` and plots the supplied after-minus-before changes in Accuracy and F1-event. The error bars use the paired intervals in the `Difference (percentage points)` column.
-
-The `figure5a_stats.csv` and `figure5b_stats.csv` outputs list estimates and interval limits in separate numeric columns. The input CSVs remain unchanged.
-
 ### Using other data
 
 Keep a backup of `Data/` before substituting tables. Preserve the filenames, sheet names, column layouts, units, model identifiers, and task labels used by the relevant scripts. Several plots select specific models or validate the 107-model, 35-task design. If the study design changes, update those selections and checks before interpreting the results.
