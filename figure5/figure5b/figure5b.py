@@ -1,7 +1,9 @@
+"""Plot Figure 5B performance changes using the supplied 95% confidence intervals."""
+
 from __future__ import annotations
 
-from pathlib import Path
 import re
+from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -9,12 +11,11 @@ import pandas as pd
 from matplotlib.patches import Patch
 
 HERE = Path(__file__).parent
-DATA_DIR = HERE.parents[1] / "Data"
-ACCURACY_DESTIGMATIZED_PATH = DATA_DIR / "CLF_CoT_destigmatized.csv"
-ACCURACY_ORIGINAL_PATH = DATA_DIR / "CLF_CoT.csv"
-F1_DESTIGMATIZED_PATH = DATA_DIR / "EXT_CoT_destigmatized.csv"
-F1_ORIGINAL_PATH = DATA_DIR / "EXT_CoT.csv"
+ROOT = HERE.parents[1]
+CI_PATH = ROOT / "Data" / "performance_95_CI.csv"
 OUT_BASE = HERE / "figure5b"
+STATS_PATH = HERE / "figure5b_stats.csv"
+METRICS = ("Accuracy", "F1-event")
 
 DISPLAY_MODEL_ORDER = [
     "Mistral-Large-Instruct-2411",
@@ -41,53 +42,63 @@ MODEL_NAME_DISPLAY = {
 }
 
 
-def parse_metric_value(value: object) -> float:
-    match = re.search(r"-?\d+(?:\.\d+)?", str(value))
+def parse_interval(value: object, minimum: float = 0) -> tuple[float, float, float]:
+    """Parse a CSV cell formatted as value [low, high]."""
+    number = r"-?\d+(?:\.\d+)?"
+    match = re.fullmatch(
+        rf"({number})\s*\[\s*({number})\s*,\s*({number})\s*\]", str(value).strip()
+    )
     if not match:
-        raise ValueError(f"Could not parse metric value from {value!r}")
-    return float(match.group(0))
+        raise ValueError(f"Expected value [low, high], got {value!r}")
+    point, low, high = map(float, match.groups())
+    if not minimum <= low <= point <= high <= 100:
+        raise ValueError(f"Invalid confidence interval: {value!r}")
+    return point, low, high
 
 
-def canonical_model_name(model_name: str) -> str:
-    return model_name.replace("-Non-Thinking", "")
+def load_performance(path: Path) -> pd.DataFrame:
+    """Read the supplied estimates and intervals in manuscript order."""
+    table = pd.read_csv(path)
+    table["Model"] = table["Model"].str.removesuffix("-Non-Thinking")
+    table = table.set_index(["Model", "Metric"], verify_integrity=True)
+    expected = {(model, metric) for model in DISPLAY_MODEL_ORDER for metric in METRICS}
+    if set(table.index) != expected:
+        raise ValueError(f"Expected one Accuracy and one F1-event row per model in {path.name}")
+
+    rows = []
+    for metric in METRICS:
+        for model in DISPLAY_MODEL_ORDER:
+            row = table.loc[(model, metric)]
+            before = parse_interval(row["Before destigmatizing (%)"])
+            after = parse_interval(row["After destigmatizing (%)"])
+            change = parse_interval(row["Difference (percentage points)"], minimum=-100)
+            # The three estimates are rounded independently to six decimals.
+            if not np.isclose(change[0], after[0] - before[0], rtol=0, atol=1.51e-6):
+                raise ValueError(f"Inconsistent change for {model}, {metric}")
+            rows.append({
+                "Model": model,
+                "Metric": metric,
+                "Before destigmatizing (%)": before[0],
+                "After destigmatizing (%)": after[0],
+                "Difference (percentage points)": change[0],
+                "Before 95% CI low (%)": before[1],
+                "Before 95% CI high (%)": before[2],
+                "After 95% CI low (%)": after[1],
+                "After 95% CI high (%)": after[2],
+                "Difference 95% CI low (pp)": change[1],
+                "Difference 95% CI high (pp)": change[2],
+            })
+    return pd.DataFrame(rows)
 
 
-def load_average_metric(path: Path, metric_name: str) -> pd.Series:
-    if not path.is_file():
-        raise FileNotFoundError(path)
-
-    df = pd.read_csv(path, header=[0, 1])
-    average_row = df.iloc[-1]
-    values = {}
-    for model_name in average_row.index.get_level_values(0).unique():
-        if (model_name, metric_name) not in average_row.index:
-            continue
-        values[canonical_model_name(model_name)] = parse_metric_value(average_row[(model_name, metric_name)])
-
-    if not values:
-        raise ValueError(f"{path} does not contain metric {metric_name!r}")
-    return pd.Series(values, dtype=float)
-
-
-def display_model_name(model_name: str) -> str:
-    return MODEL_NAME_DISPLAY.get(canonical_model_name(model_name), canonical_model_name(model_name))
-
-
-def order_models(models: list[str]) -> list[str]:
-    missing = [model for model in DISPLAY_MODEL_ORDER if model not in models]
-    if missing:
-        raise KeyError(f"Models missing from metric CSVs: {missing}")
-    return DISPLAY_MODEL_ORDER.copy()
-
-
-def add_bar_labels(ax: plt.Axes, bars) -> None:
-    for bar in bars:
+def add_bar_labels(ax: plt.Axes, bars, intervals: np.ndarray) -> None:
+    for bar, (_, low, high) in zip(bars, intervals.T):
         height = bar.get_height()
         offset = 4 if height >= 0 else -12
         va = "bottom" if height >= 0 else "top"
         ax.annotate(
             f"{height:.2f}",
-            xy=(bar.get_x() + bar.get_width() / 2, height),
+            xy=(bar.get_x() + bar.get_width() / 2, high if height >= 0 else low),
             xytext=(0, offset),
             textcoords="offset points",
             ha="center",
@@ -98,21 +109,21 @@ def add_bar_labels(ax: plt.Axes, bars) -> None:
 
 
 def main() -> None:
-    accuracy_destigmatized = load_average_metric(ACCURACY_DESTIGMATIZED_PATH, "Accuracy")
-    accuracy_original = load_average_metric(ACCURACY_ORIGINAL_PATH, "Accuracy")
-    f1_destigmatized = load_average_metric(F1_DESTIGMATIZED_PATH, "F1-event")
-    f1_original = load_average_metric(F1_ORIGINAL_PATH, "F1-event")
-
-    shared_models = sorted(
-        set(accuracy_destigmatized.index)
-        & set(accuracy_original.index)
-        & set(f1_destigmatized.index)
-        & set(f1_original.index)
-    )
-    models = order_models(shared_models)
-
-    accuracy_delta = np.array([accuracy_destigmatized.loc[model] - accuracy_original.loc[model] for model in models])
-    f1_delta = np.array([f1_destigmatized.loc[model] - f1_original.loc[model] for model in models])
+    models = DISPLAY_MODEL_ORDER
+    stats = load_performance(CI_PATH)
+    # Plot the supplied paired changes and their own limits.
+    columns = [
+        "Difference (percentage points)",
+        "Difference 95% CI low (pp)",
+        "Difference 95% CI high (pp)",
+    ]
+    accuracy_ci, f1_ci = [
+        stats.loc[stats["Metric"] == metric, columns].to_numpy(dtype=float).T
+        for metric in METRICS
+    ]
+    accuracy_delta, f1_delta = accuracy_ci[0], f1_ci[0]
+    accuracy_err = np.vstack((accuracy_delta - accuracy_ci[1], accuracy_ci[2] - accuracy_delta))
+    f1_err = np.vstack((f1_delta - f1_ci[1], f1_ci[2] - f1_delta))
 
     plt.rcParams["font.sans-serif"] = ["DejaVu Sans"]
     plt.rcParams["axes.unicode_minus"] = False
@@ -137,6 +148,10 @@ def main() -> None:
             linewidth=2.0,
             hatch="///",
             label=None,
+            yerr=accuracy_err[:, i:i + 1],
+            capsize=5,
+            ecolor="black",
+            error_kw={"elinewidth": 1.5, "capthick": 1.5},
         )
         f1_bar = ax.bar(
             x[i] + width / 2,
@@ -147,12 +162,16 @@ def main() -> None:
             linewidth=2.0,
             hatch="\\\\\\",
             label=None,
+            yerr=f1_err[:, i:i + 1],
+            capsize=5,
+            ecolor="black",
+            error_kw={"elinewidth": 1.5, "capthick": 1.5},
         )
         accuracy_bars.extend(accuracy_bar)
         f1_bars.extend(f1_bar)
 
-    add_bar_labels(ax, accuracy_bars)
-    add_bar_labels(ax, f1_bars)
+    add_bar_labels(ax, accuracy_bars, accuracy_ci)
+    add_bar_labels(ax, f1_bars, f1_ci)
 
     legend_handles = [
         Patch(
@@ -171,14 +190,15 @@ def main() -> None:
         ),
     ]
 
-    y_limit_lower = max(abs(accuracy_delta).max(), abs(f1_delta).max()) * 1.2
-    y_limit_upper = max(accuracy_delta.max(), f1_delta.max()) * 1.2
+    y_limit_lower = min(0.0, accuracy_ci[1].min(), f1_ci[1].min())
+    y_limit_upper = max(0.0, accuracy_ci[2].max(), f1_ci[2].max())
+    margin = max((y_limit_upper - y_limit_lower) * 0.15, 0.2)
     ax.axhline(0, color="#666666", linewidth=1.0)
-    ax.set_ylim(-y_limit_lower, y_limit_upper)
-    ax.set_ylabel("Performance\nDifference (%)", fontsize=30, fontweight="bold")
+    ax.set_ylim(y_limit_lower - margin, y_limit_upper + margin)
+    ax.set_ylabel("Performance\nDifference (pp)", fontsize=30, fontweight="bold")
     ax.set_xticks(x)
-    ax.set_xticklabels([display_model_name(model) for model in models], fontsize=26)
-    ax.set_yticks(np.arange(-4, 1.1, step=1.0))
+    ax.set_xticklabels([MODEL_NAME_DISPLAY[model] for model in models], fontsize=26)
+    ax.set_yticks(np.arange(np.ceil(ax.get_ylim()[0]), ax.get_ylim()[1], step=1.0))
     ax.tick_params(axis="y", labelsize=26)
     ax.grid(axis="y", linestyle="-", linewidth=0.45, alpha=0.75)
     ax.set_axisbelow(True)
@@ -194,27 +214,13 @@ def main() -> None:
     )
 
     fig.tight_layout()
-    for extension in ("svg", "pdf"):
-        fig.savefig(OUT_BASE.with_suffix(f".{extension}"), dpi=1200, bbox_inches="tight", transparent=True)
+    for extension in (".svg", ".pdf"):
+        fig.savefig(OUT_BASE.with_suffix(extension), dpi=1200, bbox_inches="tight", transparent=True)
     plt.close(fig)
 
-    rows = []
-    for metric, before, after, differences in (
-        ("Accuracy", accuracy_original, accuracy_destigmatized, accuracy_delta),
-        ("F1-event", f1_original, f1_destigmatized, f1_delta),
-    ):
-        for model, difference in zip(models, differences):
-            rows.append({
-                "Model": model,
-                "Metric": metric,
-                "Before destigmatizing (%)": before.loc[model],
-                "After destigmatizing (%)": after.loc[model],
-                "Difference (percentage points)": difference,
-            })
-    pd.DataFrame(rows).to_csv(f"{OUT_BASE}_stats.csv", index=False)
-
-    for suffix in (".svg", ".pdf", "_stats.csv"):
-        print((HERE / f"{OUT_BASE.name}{suffix}").relative_to(HERE.parents[1]))
+    stats.to_csv(STATS_PATH, index=False, float_format="%.6f")
+    for path in (OUT_BASE.with_suffix(".svg"), OUT_BASE.with_suffix(".pdf"), STATS_PATH):
+        print(path.relative_to(ROOT))
 
 
 if __name__ == "__main__":

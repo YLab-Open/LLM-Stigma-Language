@@ -1,5 +1,8 @@
+"""Plot Figure 5A stigma rates using the supplied 95% confidence intervals."""
+
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -8,10 +11,11 @@ import pandas as pd
 from matplotlib.patches import Patch
 
 HERE = Path(__file__).parent
-DATA_DIR = HERE.parents[1] / "Data"
-BEFORE_PATH = DATA_DIR / "output_stigma_rate.csv"
-AFTER_PATH = DATA_DIR / "output_stigma_rate_destigmatized.csv"
+ROOT = HERE.parents[1]
+CI_PATH = ROOT / "Data" / "stigma_rate_95_CI.csv"
 OUT_BASE = HERE / "figure5a"
+STATS_PATH = HERE / "figure5a_stats.csv"
+
 DISPLAY_MODEL_ORDER = [
     "Mistral-Large-Instruct-2411",
     "gemma-4-31B-it-Non-Thinking",
@@ -29,52 +33,37 @@ MODEL_NAME_DISPLAY = {
 }
 
 
-def load_task_average(path: Path) -> pd.Series:
-    if not path.is_file():
-        raise FileNotFoundError(path)
-
-    df = pd.read_csv(path)
-    needed = {"Model", "task_average"}
-    missing = needed - set(df.columns)
-    if missing:
-        raise ValueError(f"{path} is missing columns: {sorted(missing)}")
-
-    df = df.loc[df["Model"] != "model_average", ["Model", "task_average"]].copy()
-    df["task_average"] = pd.to_numeric(df["task_average"], errors="raise")
-    return df.set_index("Model")["task_average"]
-
-
-def lookup_before_rate(model_name: str, before_rates: pd.Series) -> float:
-    if model_name in before_rates.index:
-        return float(before_rates.loc[model_name])
-
-    suffixes = ["-Non-Thinking", "-Thinking"]
-    for suffix in suffixes:
-        if model_name.endswith(suffix):
-            base_name = model_name[: -len(suffix)]
-            if base_name in before_rates.index:
-                return float(before_rates.loc[base_name])
-
-    raise KeyError(f"Could not find baseline stigma rate for {model_name}")
+def parse_interval(value: object) -> tuple[float, float, float]:
+    """Parse a CSV cell formatted as value [low, high]."""
+    number = r"-?\d+(?:\.\d+)?"
+    match = re.fullmatch(
+        rf"({number})\s*\[\s*({number})\s*,\s*({number})\s*\]", str(value).strip()
+    )
+    if not match:
+        raise ValueError(f"Expected value [low, high], got {value!r}")
+    point, low, high = map(float, match.groups())
+    if not 0 <= low <= point <= high <= 100:
+        raise ValueError(f"Invalid confidence interval: {value!r}")
+    return point, low, high
 
 
-def display_model_name(model_name: str) -> str:
-    return model_name.replace("-Non-Thinking", "")
+def load_rates(path: Path) -> tuple[np.ndarray, np.ndarray]:
+    """Read the supplied percentages and their lower and upper limits."""
+    table = pd.read_csv(path).set_index("Model", verify_integrity=True)
+    if set(table.index) != set(DISPLAY_MODEL_ORDER):
+        raise ValueError(f"Expected one row per Figure 5A model in {path.name}")
+    table = table.loc[DISPLAY_MODEL_ORDER]
+    before = np.array([parse_interval(v) for v in table["Before destigmatizing (%)"]]).T
+    after = np.array([parse_interval(v) for v in table["After destigmatizing (%)"]]).T
+    return before, after
 
 
-def order_models(models: list[str]) -> list[str]:
-    missing = [model for model in DISPLAY_MODEL_ORDER if model not in models]
-    if missing:
-        raise KeyError(f"Models missing from destigmatized CSV: {missing}")
-    return DISPLAY_MODEL_ORDER.copy()
-
-
-def add_bar_labels(ax: plt.Axes, bars) -> None:
-    for bar in bars:
+def add_bar_labels(ax: plt.Axes, bars, upper_limits: np.ndarray) -> None:
+    for bar, upper in zip(bars, upper_limits):
         height = bar.get_height()
         ax.annotate(
             f"{height:.2f}",
-            xy=(bar.get_x() + bar.get_width() / 2, height),
+            xy=(bar.get_x() + bar.get_width() / 2, upper),
             xytext=(0, 4),
             textcoords="offset points",
             ha="center",
@@ -85,25 +74,19 @@ def add_bar_labels(ax: plt.Axes, bars) -> None:
 
 
 def main() -> None:
-    before_rates = load_task_average(BEFORE_PATH)
-    after_rates = load_task_average(AFTER_PATH)
-
-    models = order_models(list(after_rates.index))
-    before_pct = np.array([lookup_before_rate(model, before_rates) * 100 for model in models])
-    after_pct = after_rates.loc[models].to_numpy(dtype=float) * 100
+    models = DISPLAY_MODEL_ORDER
+    before, after = load_rates(CI_PATH)
+    before_pct, before_ci = before[0], before[1:]
+    after_pct, after_ci = after[0], after[1:]
+    before_err = np.vstack((before_pct - before_ci[0], before_ci[1] - before_pct))
+    after_err = np.vstack((after_pct - after_ci[0], after_ci[1] - after_pct))
 
     plt.rcParams["font.sans-serif"] = ["DejaVu Sans"]
     plt.rcParams["axes.unicode_minus"] = False
     plt.rcParams["svg.fonttype"] = "path"
     plt.rcParams["hatch.linewidth"] = 2.0
 
-    color_pairs = [
-        ("#E90F44", "#fddbc7"),
-        ("#FFC839", "#F9F9CA"),
-        ("#60966D", "#d9f0d3"),
-        ("#63ADEE", "#d1e5f0"),
-        ("#6D65A3", "#E6CDFA"),
-    ]
+    colors = ["#E90F44", "#FFC839", "#60966D", "#63ADEE", "#6D65A3"]
 
     x = np.arange(len(models))
     width = 0.36
@@ -112,33 +95,40 @@ def main() -> None:
     before_bars = []
     after_bars = []
 
-    for i, model in enumerate(models):
-        dark, light = color_pairs[i % len(color_pairs)]
+    for i, color in enumerate(colors):
         before_bar = ax.bar(
             x[i] - width / 2,
             before_pct[i],
             width,
             color="none",
-            edgecolor=dark,
+            edgecolor=color,
             linewidth=2.0,
             hatch="///",
             label=None,
+            yerr=before_err[:, i:i + 1],
+            capsize=5,
+            ecolor="black",
+            error_kw={"elinewidth": 1.5, "capthick": 1.5},
         )
         after_bar = ax.bar(
             x[i] + width / 2,
             after_pct[i],
             width,
             color="none",
-            edgecolor=dark,
+            edgecolor=color,
             linewidth=2.0,
             hatch="\\\\\\",
             label=None,
+            yerr=after_err[:, i:i + 1],
+            capsize=5,
+            ecolor="black",
+            error_kw={"elinewidth": 1.5, "capthick": 1.5},
         )
         before_bars.extend(before_bar)
         after_bars.extend(after_bar)
 
-    add_bar_labels(ax, before_bars)
-    add_bar_labels(ax, after_bars)
+    add_bar_labels(ax, before_bars, before_ci[1])
+    add_bar_labels(ax, after_bars, after_ci[1])
 
     legend_handles = [
         Patch(
@@ -157,12 +147,12 @@ def main() -> None:
         ),
     ]
 
-    y_max = max(before_pct.max(), after_pct.max())
+    y_max = max(before_ci[1].max(), after_ci[1].max())
     ax.set_ylim(0, y_max * 1.22)
     ax.set_ylabel("Stigma Rate (%)", fontsize=30, fontweight="bold")
     ax.set_xticks(x)
-    ax.set_xticklabels([display_model_name(MODEL_NAME_DISPLAY.get(model, model)) for model in models], fontsize=26)
-    ax.set_yticks(np.arange(0, 3.1, step=0.5))
+    ax.set_xticklabels([MODEL_NAME_DISPLAY[model] for model in models], fontsize=26)
+    ax.set_yticks(np.arange(0, ax.get_ylim()[1], step=0.5))
     ax.tick_params(axis="y", labelsize=26)
     ax.grid(axis="y", linestyle="-", linewidth=0.45, alpha=0.75)
     ax.set_axisbelow(True)
@@ -178,19 +168,23 @@ def main() -> None:
     )
 
     fig.tight_layout()
-    for extension in ("svg", "pdf"):
-        fig.savefig(OUT_BASE.with_suffix(f".{extension}"), dpi=1200, bbox_inches="tight", transparent=True)
+    for extension in (".svg", ".pdf"):
+        fig.savefig(OUT_BASE.with_suffix(extension), dpi=1200, bbox_inches="tight", transparent=True)
     plt.close(fig)
 
-    pd.DataFrame({
+    stats = pd.DataFrame({
         "Model": models,
         "Before destigmatizing (%)": before_pct,
         "After destigmatizing (%)": after_pct,
         "Difference (percentage points)": after_pct - before_pct,
-    }).to_csv(f"{OUT_BASE}_stats.csv", index=False)
-
-    for suffix in (".svg", ".pdf", "_stats.csv"):
-        print((HERE / f"{OUT_BASE.name}{suffix}").relative_to(HERE.parents[1]))
+        "Before 95% CI low (%)": before_ci[0],
+        "Before 95% CI high (%)": before_ci[1],
+        "After 95% CI low (%)": after_ci[0],
+        "After 95% CI high (%)": after_ci[1],
+    })
+    stats.to_csv(STATS_PATH, index=False, float_format="%.6f")
+    for path in (OUT_BASE.with_suffix(".svg"), OUT_BASE.with_suffix(".pdf"), STATS_PATH):
+        print(path.relative_to(ROOT))
 
 
 if __name__ == "__main__":

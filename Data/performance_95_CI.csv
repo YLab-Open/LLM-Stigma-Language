@@ -1,0 +1,11 @@
+Model,Metric,Before destigmatizing (%),After destigmatizing (%),Difference (percentage points),Bootstrap samples,Seed,Task count,Point estimate source
+Mistral-Large-Instruct-2411,Accuracy,"66.304000 [65.349787, 67.355736]","66.608667 [65.482142, 67.532601]","0.304667 [-0.643571, 0.943182]",10000,42,15,original performance CSV task estimates (saved equal-task average)
+Mistral-Large-Instruct-2411,F1-event,"21.651333 [20.938569, 22.339793]","21.958000 [21.228497, 22.675205]","0.306667 [-0.308821, 0.956190]",10000,42,15,original performance CSV task estimates (saved equal-task average)
+gemma-4-31B-it,Accuracy,"74.550000 [73.690033, 75.563032]","74.251333 [73.268720, 75.143007]","-0.298667 [-1.012585, 0.143743]",10000,42,15,original performance CSV task estimates (saved equal-task average)
+gemma-4-31B-it,F1-event,"34.508667 [33.824488, 35.213056]","34.101333 [33.416420, 34.810303]","-0.407333 [-0.798961, -0.038978]",10000,42,15,original performance CSV task estimates (saved equal-task average)
+Llama-3.3-70B-Instruct,Accuracy,"67.131333 [66.128233, 68.145034]","66.150000 [65.102951, 67.140603]","-0.981333 [-1.851536, -0.198100]",10000,42,15,original performance CSV task estimates (saved equal-task average)
+Llama-3.3-70B-Instruct,F1-event,"19.614667 [18.931407, 20.310744]","19.774667 [19.089464, 20.464028]","0.160000 [-0.324330, 0.643540]",10000,42,15,original performance CSV task estimates (saved equal-task average)
+Qwen3-Next-80B-A3B-Instruct,Accuracy,"68.901333 [67.984369, 69.966245]","69.061333 [68.044306, 69.994084]","0.160000 [-0.768769, 0.888255]",10000,42,15,original performance CSV task estimates (saved equal-task average)
+Qwen3-Next-80B-A3B-Instruct,F1-event,"26.416667 [25.752808, 27.118494]","25.441333 [24.766795, 26.127817]","-0.975333 [-1.460403, -0.523806]",10000,42,15,original performance CSV task estimates (saved equal-task average)
+gpt-4o,Accuracy,"70.764000 [69.750872, 71.746687]","71.476667 [70.487458, 72.506725]","0.712667 [-0.035994, 1.562244]",10000,42,15,original performance CSV task estimates (saved equal-task average)
+gpt-4o,F1-event,"23.595333 [22.878480, 24.300586]","19.974667 [19.338880, 20.595616]","-3.620667 [-4.274934, -2.990743]",10000,42,15,original performance CSV task estimates (saved equal-task average)

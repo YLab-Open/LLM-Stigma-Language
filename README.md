@@ -74,11 +74,20 @@ All input filenames in this table are relative to `Data/`. The SVG and PDF use t
 | 4A | `output_stigma_rate.csv` | `figure4a.svg`, `figure4a.pdf` | `figure4a_stats.csv` |
 | 4B | `stigma_info_107models.xlsx` | `figure4b.svg`, `figure4b.pdf` | `figure4b_stats.txt` |
 | 4C | `performance_107_stigma_models_only.xlsx`, `stigma_info_107models.xlsx` | `figure4c.svg`, `figure4c.pdf` | `accuracy_stigma_long.csv`, `accuracy_stigma_long.xlsx` |
-| 5A | `output_stigma_rate.csv`, `output_stigma_rate_destigmatized.csv` | `figure5a.svg`, `figure5a.pdf` | `figure5a_stats.csv` |
-| 5B | `CLF_CoT.csv`, `CLF_CoT_destigmatized.csv`, `EXT_CoT.csv`, `EXT_CoT_destigmatized.csv` | `figure5b.svg`, `figure5b.pdf` | `figure5b_stats.csv` |
+| 5A | `stigma_rate_95_CI.csv` | `figure5a.svg`, `figure5a.pdf` | `figure5a_stats.csv` |
+| 5B | `performance_95_CI.csv` | `figure5b.svg`, `figure5b.pdf` | `figure5b_stats.csv` |
 | S1 (Appendix 1) | `stigma_info_107models.xlsx`, `Clinical Benchmark and LLM 107.xlsx` | `figure_s1.svg`, `figure_s1.pdf` | `figure_s1_stats.csv` |
 | S2 (Appendix 7) | `model_category_comparison.xlsx`, `output_stigma_density.csv` | `figure_s2.svg`, `figure_s2.pdf` | `figure_s2_stats.csv` |
 | S3 (Appendix 8) | `output_stigma_rate.csv` | `figure_s3.svg`, `figure_s3.pdf` | `figure_s3_stats.csv` |
+
+### Figure 5 confidence intervals
+
+Each Figure 5 script reads one CSV from `Data/`. Each cell in the plotted columns contains `estimate [lower limit, upper limit]`. The scripts use the supplied 95% confidence intervals directly. No resampling or separate calculation step is needed.
+
+- **Figure 5A** reads `stigma_rate_95_CI.csv` and plots the before and after stigma rates as percentages, with an interval for each bar.
+- **Figure 5B** reads `performance_95_CI.csv` and plots the supplied after-minus-before changes in Accuracy and F1-event. The error bars use the paired intervals in the `Difference (percentage points)` column.
+
+The `figure5a_stats.csv` and `figure5b_stats.csv` outputs list estimates and interval limits in separate numeric columns. The input CSVs remain unchanged.
 
 ### Using other data
 
